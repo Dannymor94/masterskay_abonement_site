@@ -76,34 +76,69 @@ export default function App() {
     }
   }, [isEvening]);
 
-  // Track active module for crisp top navigation highlight
+  // Track active module reliably across tariffs, FAQ, and footer on all viewports
   useEffect(() => {
     const ids: Array<'instructors' | 'schedule' | 'passes'> = [
       'instructors',
       'schedule',
       'passes',
     ];
-    const elements = ids
-      .map((id) => document.getElementById(id))
-      .filter((el): el is HTMLElement => el !== null);
-    if (elements.length === 0) return;
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visible = entries
-          .filter((entry) => entry.isIntersecting)
-          .sort((a, b) => b.intersectionRatio - a.intersectionRatio);
-        if (visible[0]?.target.id) {
-          setActiveSection(
-            visible[0].target.id as 'instructors' | 'schedule' | 'passes'
-          );
+    let rafId: number | null = null;
+
+    const updateActiveSection = () => {
+      rafId = null;
+      const footerEl = document.querySelector('footer');
+      const passesEl = document.getElementById('passes');
+
+      // Trigger line in the upper-middle reading band (equivalent to rootMargin -15% 0 -55% 0)
+      const triggerLine = Math.max(
+        window.innerWidth < 768 ? 140 : 120,
+        Math.round(window.innerHeight * 0.42)
+      );
+
+      // Highlight «Абонементы» whenever tariffs or footer dominate the viewport
+      const scrollBottom = window.scrollY + window.innerHeight;
+      const docHeight = document.documentElement.scrollHeight;
+      const footerInView =
+        footerEl !== null && footerEl.getBoundingClientRect().top <= window.innerHeight - 40;
+      const passesInFocus =
+        passesEl !== null && passesEl.getBoundingClientRect().top <= triggerLine;
+
+      if (docHeight - scrollBottom <= 160 || footerInView || passesInFocus) {
+        setActiveSection('passes');
+        return;
+      }
+
+      let current: 'instructors' | 'schedule' | 'passes' = 'instructors';
+
+      for (const id of ids) {
+        const el = document.getElementById(id);
+        if (!el) continue;
+        const rect = el.getBoundingClientRect();
+        if (rect.top <= triggerLine) {
+          current = id;
         }
-      },
-      { rootMargin: '-24% 0px -55% 0px', threshold: [0.1, 0.35] }
-    );
+      }
 
-    elements.forEach((el) => observer.observe(el));
-    return () => observer.disconnect();
+      setActiveSection(current);
+    };
+
+    const scheduleUpdate = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(updateActiveSection);
+    };
+
+    updateActiveSection();
+    window.addEventListener('scroll', scheduleUpdate, { passive: true });
+    window.addEventListener('resize', scheduleUpdate, { passive: true });
+    window.addEventListener('hashchange', scheduleUpdate);
+    return () => {
+      window.removeEventListener('scroll', scheduleUpdate);
+      window.removeEventListener('resize', scheduleUpdate);
+      window.removeEventListener('hashchange', scheduleUpdate);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    };
   }, []);
 
   // Global ← / → keyboard navigation between instructors when drawer is closed
@@ -167,6 +202,7 @@ export default function App() {
       ...DEFAULT_SCHEDULE_FILTERS,
       instructorId,
     });
+    setActiveSection('schedule');
     const scheduleEl = document.getElementById('schedule');
     if (scheduleEl) {
       scheduleEl.scrollIntoView({
@@ -194,7 +230,7 @@ export default function App() {
   return (
     <div
       onPointerMove={handlePointerMove}
-      className="relative flex min-h-screen flex-col bg-[var(--bg-primary)] text-[var(--text-primary)] transition-colors duration-500"
+      className="relative flex min-h-screen flex-col overflow-x-clip bg-[var(--bg-primary)] text-[var(--text-primary)] transition-colors duration-500"
     >
       {/* Subtle Tactile Paper / Plaster Grain Overlay */}
       <div aria-hidden="true" className="paper-grain-overlay" />
@@ -222,6 +258,7 @@ export default function App() {
         isEvening={isEvening}
         onToggleLightMode={() => setIsEvening((prev) => !prev)}
         activeSection={activeSection}
+        onSelectSection={setActiveSection}
       />
 
       {/* 3 Tightly Connected Modules: Преподаватели · Расписание · Абонементы */}

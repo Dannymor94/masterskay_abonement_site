@@ -34,7 +34,7 @@ export function ScheduleSection({
   const hasCustomFilters = !isDefaultScheduleFilters(filters);
 
   // Group filtered slots by day in exact chronological order
-  const groupedDays = SCHEDULE_DAYS.filter((d): d is { key: DayKey; label: string; date: string } =>
+  const groupedDays = SCHEDULE_DAYS.filter((d): d is { key: DayKey; label: string } =>
     d.key !== 'all'
   )
     .map((dayMeta) => ({
@@ -51,7 +51,7 @@ export function ScheduleSection({
     <section
       id="schedule"
       aria-labelledby="schedule-heading"
-      className="scroll-mt-24 border-b border-[var(--border-hairline)] py-12 sm:py-16 lg:py-20"
+      className="scroll-mt-28 border-b border-[var(--border-hairline)] py-12 sm:py-16 md:scroll-mt-24 lg:py-20"
     >
       <div className="mx-auto max-w-[1320px] px-5 sm:px-8 lg:px-12">
         {/* Section Header + 2-Badge Editorial Legend */}
@@ -104,6 +104,7 @@ export function ScheduleSection({
           >
             {SCHEDULE_DAYS.map((day) => {
               const isSelected = filters.dayKey === day.key;
+              const isAll = day.key === 'all';
               return (
                 <button
                   key={day.key}
@@ -111,16 +112,15 @@ export function ScheduleSection({
                   aria-pressed={isSelected}
                   onClick={() => onChangeFilters({ ...filters, dayKey: day.key })}
                   data-testid={`schedule-day-${day.key}`}
-                  className={`inline-flex min-h-[40px] shrink-0 items-baseline gap-1.5 rounded-full border px-3.5 py-1.5 text-xs transition-colors ${
+                  className={`inline-flex h-10 shrink-0 items-center justify-center rounded-full border text-xs font-medium leading-none transition-colors ${
+                    isAll ? 'px-4' : 'w-10 px-0'
+                  } ${
                     isSelected
                       ? 'border-[var(--surface-inverted)] bg-[var(--surface-inverted)] text-[var(--ink-inverted)]'
                       : 'border-[var(--border-hairline-strong)] bg-transparent text-[var(--text-secondary)] hover:border-[var(--accent-terracotta)] hover:text-[var(--text-primary)]'
                   }`}
                 >
-                  <span className="font-medium">{day.label}</span>
-                  {day.date && (
-                    <span className="tabular-figures text-[11px] opacity-70">{day.date}</span>
-                  )}
+                  <span>{day.label}</span>
                 </button>
               );
             })}
@@ -168,7 +168,7 @@ export function ScheduleSection({
                   onChangeFilters({ ...filters, passOnly: !filters.passOnly })
                 }
                 data-testid="schedule-pass-only-toggle"
-                className={`inline-flex min-h-[40px] items-center gap-2.5 border px-3.5 py-1.5 text-xs transition-colors ${
+                className={`inline-flex min-h-[40px] items-center gap-2.5 rounded-full border px-4 py-1.5 text-xs transition-colors ${
                   filters.passOnly
                     ? 'border-[var(--accent-terracotta)] bg-[var(--accent-terracotta)]/12 text-[var(--text-primary)]'
                     : 'border-[var(--border-hairline-strong)] bg-transparent text-[var(--text-secondary)] hover:border-[var(--accent-terracotta)]'
@@ -243,7 +243,7 @@ export function ScheduleSection({
                       {dayGroup.slots[0]?.dayName}
                     </h3>
                     <p className="tabular-figures mt-1 text-xs uppercase tracking-[0.14em] text-[var(--text-muted)]">
-                      {dayGroup.date} · {dayGroup.slots.length}{' '}
+                      {dayGroup.slots.length}{' '}
                       {dayGroup.slots.length === 1
                         ? 'занятие'
                         : dayGroup.slots.length < 5

@@ -61,7 +61,7 @@ function getTargetSummary(target: BookingTarget | null) {
         ? 'Онлайн-запись · по абонементу'
         : 'Запрос через преподавателя',
       title: target.slot.title,
-      meta: `${target.slot.dayName}, ${target.slot.dateLabel} · ${target.slot.timeRange} · ${target.slot.instructorName}`,
+      meta: `${target.slot.dayName} · ${target.slot.timeRange} · ${target.slot.instructorName}`,
       isPassBooking: isPass,
       ctaLabel: isPass ? 'Подтвердить запись' : 'Оставить запрос администратору',
       telegramUrl: undefined as string | undefined,

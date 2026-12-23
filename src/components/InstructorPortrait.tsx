@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { MEDIA_ASSETS, type CoreInstructor } from '../data/studioData';
 
@@ -16,10 +16,14 @@ export function InstructorPortrait({
   const prefersReducedMotion = useReducedMotion();
   const [hasError, setHasError] = useState(false);
 
+  useEffect(() => {
+    setHasError(false);
+  }, [instructor.id]);
+
   const asset = MEDIA_ASSETS[instructor.mediaKey];
 
   return (
-    <div className="relative w-full">
+    <div className="relative mx-auto w-full max-w-[440px] md:mx-0 md:max-w-none">
       <div
         className="relative aspect-[4/5] w-full overflow-hidden border border-[var(--border-hairline)] bg-[var(--bg-secondary)]"
         data-cursor="Мастер"
@@ -54,8 +58,8 @@ export function InstructorPortrait({
               onError={() => setHasError(true)}
               loading="eager"
               decoding="async"
-              style={{ objectPosition: asset.objectPosition ?? 'center 20%' }}
-              className="portrait-grade h-full w-full object-cover transition-transform duration-700"
+              style={{ objectPosition: asset.objectPosition ?? '50% 0%' }}
+              className="portrait-grade block h-full w-full object-cover object-top transition-transform duration-700"
             />
           ) : (
             <div className="flex h-full w-full flex-col items-center justify-center bg-[var(--bg-secondary)] p-8 text-center">
@@ -82,8 +86,10 @@ export function InstructorPortrait({
       </div>
 
       {/* Minimal archival caption below portrait */}
-      <div className="mt-3 flex items-center justify-between gap-4 border-t border-[var(--border-hairline)] pt-2.5 text-[11px] text-[var(--text-muted)]">
-        <span className="truncate">{instructor.experience}</span>
+      <div className="mt-3 flex items-start justify-between gap-4 border-t border-[var(--border-hairline)] pt-2.5 text-[11px] leading-snug text-[var(--text-muted)]">
+        <span data-testid="instructor-experience-caption" className="min-w-0 flex-1">
+          {instructor.experience}
+        </span>
         <span className="tabular-figures whitespace-nowrap shrink-0 tracking-[0.12em]">
           {instructor.number} / 0{totalCount}
         </span>

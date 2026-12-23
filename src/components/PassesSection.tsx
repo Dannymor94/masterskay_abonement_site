@@ -24,7 +24,7 @@ export function PassesSection({ onSelectPass }: PassesSectionProps) {
     <section
       id="passes"
       aria-labelledby="passes-heading"
-      className="scroll-mt-24 border-b border-[var(--border-hairline)] py-12 sm:py-16 lg:py-20"
+      className="scroll-mt-28 border-b border-[var(--border-hairline)] py-12 sm:py-16 md:scroll-mt-24 lg:py-20"
     >
       <div className="mx-auto max-w-[1320px] px-5 sm:px-8 lg:px-12">
         {/* Section Heading */}
@@ -70,8 +70,11 @@ export function PassesSection({ onSelectPass }: PassesSectionProps) {
 
             <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between lg:col-span-6 lg:justify-end lg:gap-8">
               <div className="lg:text-right">
-                <p className="tabular-figures font-editorial text-[42px] leading-none font-light text-[var(--text-primary)] sm:text-[48px]">
-                  {trialPass.priceLabel}
+                <p
+                  data-testid="trial-pass-price"
+                  className="font-editorial text-[42px] leading-none font-light tracking-[-0.03em] whitespace-nowrap text-[var(--text-primary)] sm:text-[48px]"
+                >
+                  {trialPass.priceLabel.replace(/ /g, '\u202F')}
                 </p>
                 <p className="tabular-figures mt-1 text-xs text-[var(--text-muted)]">
                   {trialPass.perClassLabel}
@@ -110,8 +113,8 @@ export function PassesSection({ onSelectPass }: PassesSectionProps) {
 
               <div className="flex flex-wrap items-center justify-between gap-5 sm:justify-end sm:gap-8">
                 <div className="sm:text-right">
-                  <p className="tabular-figures font-editorial text-[28px] leading-none font-normal text-[var(--text-primary)] sm:text-[32px]">
-                    {pass.priceLabel}
+                  <p className="font-editorial text-[28px] leading-none font-normal tracking-[-0.02em] whitespace-nowrap text-[var(--text-primary)] sm:text-[32px]">
+                    {pass.priceLabel.replace(/ /g, '\u202F')}
                   </p>
                   <p className="tabular-figures mt-1 text-[11px] text-[var(--text-muted)]">
                     {pass.perClassLabel}
@@ -144,7 +147,7 @@ export function PassesSection({ onSelectPass }: PassesSectionProps) {
                 {term.index === '03' && (
                   <span
                     aria-hidden="true"
-                    className="h-2 w-2 rounded-full bg-[var(--accent-terracotta)]"
+                    className="hidden h-2 w-2 rounded-full bg-[var(--accent-terracotta)] md:inline-block"
                   />
                 )}
               </span>

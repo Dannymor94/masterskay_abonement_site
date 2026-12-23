@@ -167,7 +167,7 @@ export function LightModeToggle({ isEvening, onToggle }: LightModeToggleProps) {
           <span className="text-xs font-medium text-[var(--text-primary)] whitespace-nowrap">
             {statusLabel}
           </span>
-          <span className="text-[11px] text-[var(--text-muted)] whitespace-nowrap">
+          <span className="hidden text-[11px] text-[var(--text-muted)] whitespace-nowrap lg:block">
             {isEvening ? 'Клик или удержание · день' : 'Клик или удержание · вечер'}
           </span>
         </span>

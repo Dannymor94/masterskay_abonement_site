@@ -22,8 +22,19 @@ export function CustomCursor() {
       return;
     }
 
-    const mediaQuery = window.matchMedia('(hover: hover) and (pointer: fine)');
-    const update = () => setEnabled(mediaQuery.matches);
+    const mediaQuery = window.matchMedia(
+      '(hover: hover) and (pointer: fine) and (min-width: 1024px)'
+    );
+    const update = () => {
+      const next = mediaQuery.matches;
+      setEnabled(next);
+      if (!next) {
+        visibleRef.current = false;
+        setVisible(false);
+        labelRef.current = '';
+        setLabel('');
+      }
+    };
     update();
     mediaQuery.addEventListener('change', update);
     return () => mediaQuery.removeEventListener('change', update);
@@ -32,7 +43,18 @@ export function CustomCursor() {
   useEffect(() => {
     if (!enabled) return;
 
+    const handleLeave = () => {
+      visibleRef.current = false;
+      setVisible(false);
+      labelRef.current = '';
+      setLabel('');
+    };
+
     const handlePointerMove = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') {
+        handleLeave();
+        return;
+      }
       mouseX.set(e.clientX);
       mouseY.set(e.clientY);
       if (!visibleRef.current) {
@@ -49,16 +71,20 @@ export function CustomCursor() {
       }
     };
 
-    const handleLeave = () => {
-      visibleRef.current = false;
-      setVisible(false);
-      labelRef.current = '';
-      setLabel('');
+    const handleDown = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') {
+        handleLeave();
+        return;
+      }
+      setIsPressed(true);
     };
 
-    const handleDown = () => setIsPressed(true);
     const handleUp = (e: PointerEvent) => {
       setIsPressed(false);
+      if (e.pointerType !== 'mouse') {
+        handleLeave();
+        return;
+      }
       window.requestAnimationFrame(() => {
         const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
         const nextLabel = el?.closest<HTMLElement>('[data-cursor]')?.dataset.cursor ?? '';
@@ -72,12 +98,14 @@ export function CustomCursor() {
     window.addEventListener('pointermove', handlePointerMove, { passive: true });
     window.addEventListener('pointerdown', handleDown, { passive: true });
     window.addEventListener('pointerup', handleUp, { passive: true });
+    window.addEventListener('touchstart', handleLeave, { passive: true });
     document.addEventListener('mouseleave', handleLeave);
 
     return () => {
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerdown', handleDown);
       window.removeEventListener('pointerup', handleUp);
+      window.removeEventListener('touchstart', handleLeave);
       document.removeEventListener('mouseleave', handleLeave);
     };
   }, [enabled, mouseX, mouseY]);
@@ -89,7 +117,8 @@ export function CustomCursor() {
   return (
     <motion.div
       aria-hidden="true"
-      className="pointer-events-none fixed left-0 top-0 z-[90] select-none"
+      data-testid="custom-cursor"
+      className="pointer-events-none fixed left-0 top-0 z-[90] hidden select-none lg:block"
       style={{
         x: springX,
         y: springY,

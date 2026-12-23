@@ -84,11 +84,11 @@ export function StudioFooter() {
   }, []);
 
   return (
-    <footer className="bg-[var(--bg-primary)] py-12 transition-colors duration-500 sm:py-16">
+    <footer className="overflow-x-clip bg-[var(--bg-primary)] py-12 transition-colors duration-500 sm:py-16">
       <div className="mx-auto max-w-[1320px] px-5 sm:px-8 lg:px-12">
-        <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12 lg:gap-10">
+        <div className="grid grid-cols-1 items-start gap-8 sm:gap-10 lg:grid-cols-12 lg:gap-10">
           {/* Rostov-on-Don Address, Hours & Contacts */}
-          <div className="lg:col-span-7">
+          <div className="min-w-0 lg:col-span-7">
             <p className="text-[11px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
               {STUDIO_INFO.fullName} · {STUDIO_INFO.hoursFull}
             </p>
@@ -99,48 +99,53 @@ export function StudioFooter() {
               {STUDIO_INFO.bookingNote}
             </p>
 
-            <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-[var(--text-secondary)]">
-              <a
-                href={STUDIO_INFO.adminPhoneHref}
-                className="tabular-figures font-medium text-[var(--text-primary)] transition-colors hover:text-[var(--accent-terracotta)] dark:hover:text-[var(--accent-amber)]"
-              >
-                {STUDIO_INFO.adminPhoneDisplay}
-              </a>
-              <span aria-hidden="true" className="text-[var(--text-muted)]">
-                ·
-              </span>
-              <a
-                href={STUDIO_INFO.altPhoneHref}
-                className="tabular-figures transition-colors hover:text-[var(--accent-terracotta)] dark:hover:text-[var(--accent-amber)]"
-              >
-                {STUDIO_INFO.altPhoneDisplay}
-              </a>
-              <span aria-hidden="true" className="text-[var(--text-muted)]">
-                ·
-              </span>
-              <a
-                href={STUDIO_INFO.emailHref}
-                className="transition-colors hover:text-[var(--accent-terracotta)] dark:hover:text-[var(--accent-amber)]"
-              >
-                {STUDIO_INFO.email}
-              </a>
-              <span aria-hidden="true" className="text-[var(--text-muted)]">
-                ·
-              </span>
-              <a
-                href={STUDIO_INFO.mapUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 transition-colors hover:text-[var(--accent-terracotta)] dark:hover:text-[var(--accent-amber)]"
-              >
-                На карте
-                <ArrowUpRight size={13} aria-hidden="true" />
-              </a>
+            <div className="mt-5 flex flex-col gap-3 text-sm text-[var(--text-secondary)]">
+              <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
+                <a
+                  href={STUDIO_INFO.adminPhoneHref}
+                  className="inline-flex items-baseline gap-2 transition-colors hover:text-[var(--accent-terracotta)] dark:hover:text-[var(--accent-amber)]"
+                >
+                  <span className="text-xs text-[var(--text-muted)]">Администратор:</span>
+                  <span className="tabular-figures font-medium text-[var(--text-primary)]">
+                    {STUDIO_INFO.adminPhoneDisplay}
+                  </span>
+                </a>
+                <a
+                  href={STUDIO_INFO.altPhoneHref}
+                  className="inline-flex items-baseline gap-2 transition-colors hover:text-[var(--accent-terracotta)] dark:hover:text-[var(--accent-amber)]"
+                >
+                  <span className="text-xs text-[var(--text-muted)]">Александр Исаев:</span>
+                  <span className="tabular-figures text-[var(--text-secondary)]">
+                    {STUDIO_INFO.altPhoneDisplay}
+                  </span>
+                </a>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+                <a
+                  href={STUDIO_INFO.emailHref}
+                  className="transition-colors hover:text-[var(--accent-terracotta)] dark:hover:text-[var(--accent-amber)]"
+                >
+                  {STUDIO_INFO.email}
+                </a>
+                <span aria-hidden="true" className="text-[var(--text-muted)]">
+                  ·
+                </span>
+                <a
+                  href={STUDIO_INFO.mapUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 transition-colors hover:text-[var(--accent-terracotta)] dark:hover:text-[var(--accent-amber)]"
+                >
+                  На карте
+                  <ArrowUpRight size={13} aria-hidden="true" />
+                </a>
+              </div>
             </div>
           </div>
 
           {/* Quiet Hidden Light-Mark Easter Egg */}
-          <div className="lg:col-span-5">
+          <div className="w-full min-w-0 lg:col-span-5">
             <div
               onPointerEnter={() => setPhraseLit(true)}
               onClick={() => setPhraseLit((prev) => !prev)}
@@ -154,14 +159,15 @@ export function StudioFooter() {
               tabIndex={0}
               aria-expanded={phraseLit}
               data-cursor="Свет"
-              className="relative overflow-hidden border border-[var(--border-hairline)] bg-[var(--bg-secondary)]/55 p-5 text-left transition-colors duration-300 hover:border-[var(--accent-amber)]/65 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-terracotta)]"
+              data-testid="footer-light-mark"
+              className="relative box-border w-full max-w-full overflow-hidden border border-[var(--border-hairline)] bg-[var(--bg-secondary)]/55 p-4 text-left transition-colors duration-300 hover:border-[var(--accent-amber)]/65 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-terracotta)] sm:p-5"
             >
               <canvas
                 ref={canvasRef}
                 aria-hidden="true"
-                className="absolute inset-0 h-full w-full"
+                className="absolute inset-0 block h-full w-full"
               />
-              <div className="pointer-events-none relative z-10 flex items-start gap-3.5">
+              <div className="pointer-events-none relative z-10 flex min-w-0 items-start gap-3">
                 <svg
                   width="18"
                   height="18"
@@ -180,12 +186,12 @@ export function StudioFooter() {
                     strokeWidth="1.1"
                   />
                 </svg>
-                <div>
-                  <p className="text-[11px] tracking-[0.06em] text-[var(--text-muted)]">
+                <div className="min-w-0 flex-1">
+                  <p className="text-[11px] leading-snug tracking-[0.04em] text-[var(--text-muted)] sm:tracking-[0.06em]">
                     {FOOTER_EASTER_EGG.prompt}
                   </p>
                   <p
-                    className={`mt-2 font-editorial text-lg italic leading-snug transition-opacity duration-500 ${
+                    className={`mt-2 font-editorial text-[17px] italic leading-snug transition-opacity duration-500 sm:text-lg ${
                       phraseLit
                         ? 'opacity-100 text-[var(--text-primary)]'
                         : 'opacity-25 text-[var(--text-muted)]'

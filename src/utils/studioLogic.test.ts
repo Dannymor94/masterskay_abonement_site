@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   CORE_INSTRUCTORS,
   PASS_OPTIONS,
+  SCHEDULE_DAYS,
   STUDIO_INFO,
   WEEKLY_SCHEDULE,
   FAQ_ITEMS,
@@ -25,6 +26,11 @@ test('studioData preserves exact Rostov-on-Don masters, 40 weekly slots (13 pass
   assert.deepEqual(
     CORE_INSTRUCTORS.map((m) => m.name),
     ['Александр Исаев', 'Владимир Догадайло', 'Елена Медведева']
+  );
+  assert.equal(STUDIO_INFO.schedulePeriod, 'Постоянное расписание');
+  assert.deepEqual(
+    SCHEDULE_DAYS.map((d) => d.label),
+    ['Все дни', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс']
   );
   assert.equal(WEEKLY_SCHEDULE.length, 40);
   const passCount = WEEKLY_SCHEDULE.filter((s) => s.pass).length;

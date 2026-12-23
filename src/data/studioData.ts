@@ -43,7 +43,6 @@ export interface ScheduleSlot {
   dayKey: DayKey;
   dayShort: string;
   dayName: string;
-  dateLabel: string;
   timeRange: string;
   title: string;
   instructorName: string;
@@ -71,17 +70,17 @@ export const MEDIA_ASSETS = {
   alexanderIsaev: {
     src: '/assets/aistudio/image_33c3c200.png',
     alt: 'Александр Исаев — преподаватель хатха-йоги, медитации и психолог центра практик Мастерская',
-    objectPosition: '44% 45%',
+    objectPosition: '22% 18%',
   },
   vladimirDogadaylo: {
     src: '/assets/aistudio/image_65c58ca1.png',
     alt: 'Владимир Догадайло — преподаватель хатха-йоги, йога-нидры и медитации центра практик Мастерская',
-    objectPosition: '46% 42%',
+    objectPosition: '54% 14%',
   },
   elenaMedvedeva: {
     src: '/assets/aistudio/image_d3897d17.png',
     alt: 'Елена Медведева — преподаватель кундалини-йоги, хатха-йоги и йога-нидры центра практик Мастерская',
-    objectPosition: '48% 22%',
+    objectPosition: '48% 10%',
   },
 } as const satisfies Record<string, MediaAsset>;
 
@@ -101,7 +100,7 @@ export const STUDIO_INFO = {
   bookingNote: 'Предварительная запись обязательна',
   mapUrl:
     'https://yandex.ru/maps/?text=%D0%A0%D0%BE%D1%81%D1%82%D0%BE%D0%B2-%D0%BD%D0%B0-%D0%94%D0%BE%D0%BD%D1%83%2C%20%D1%83%D0%BB.%20%D0%A4%D1%83%D1%80%D0%BC%D0%B0%D0%BD%D0%BE%D0%B2%D1%81%D0%BA%D0%B0%D1%8F%2C%2079%2F41',
-  schedulePeriod: '21.12 — 27.12',
+  schedulePeriod: 'Постоянное расписание',
 };
 
 export const PAGE_INTRO = {
@@ -195,25 +194,24 @@ export const CORE_INSTRUCTORS: CoreInstructor[] = [
   },
 ];
 
-export const SCHEDULE_DAYS: Array<{ key: 'all' | DayKey; label: string; date?: string }> = [
+export const SCHEDULE_DAYS: Array<{ key: 'all' | DayKey; label: string }> = [
   { key: 'all', label: 'Все дни' },
-  { key: 'mon', label: 'Пн', date: '21.12' },
-  { key: 'tue', label: 'Вт', date: '22.12' },
-  { key: 'wed', label: 'Ср', date: '23.12' },
-  { key: 'thu', label: 'Чт', date: '24.12' },
-  { key: 'fri', label: 'Пт', date: '25.12' },
-  { key: 'sat', label: 'Сб', date: '26.12' },
-  { key: 'sun', label: 'Вс', date: '27.12' },
+  { key: 'mon', label: 'Пн' },
+  { key: 'tue', label: 'Вт' },
+  { key: 'wed', label: 'Ср' },
+  { key: 'thu', label: 'Чт' },
+  { key: 'fri', label: 'Пт' },
+  { key: 'sat', label: 'Сб' },
+  { key: 'sun', label: 'Вс' },
 ];
 
 export const WEEKLY_SCHEDULE: ScheduleSlot[] = [
-  // Понедельник — 21.12
+  // Понедельник
   {
     id: 'mon-0700-isaev',
     dayKey: 'mon',
     dayShort: 'Пн',
     dayName: 'Понедельник',
-    dateLabel: '21.12',
     timeRange: '07:00–09:00',
     title: 'Хатха-йога + Медитация',
     instructorName: 'Александр Исаев',
@@ -225,7 +223,6 @@ export const WEEKLY_SCHEDULE: ScheduleSlot[] = [
     dayKey: 'mon',
     dayShort: 'Пн',
     dayName: 'Понедельник',
-    dateLabel: '21.12',
     timeRange: '09:00–10:00',
     title: 'Нейрободифлекс',
     instructorName: 'Ксения Горшкова',
@@ -236,7 +233,6 @@ export const WEEKLY_SCHEDULE: ScheduleSlot[] = [
     dayKey: 'mon',
     dayShort: 'Пн',
     dayName: 'Понедельник',
-    dateLabel: '21.12',
     timeRange: '18:00–19:30',
     title: 'Хатха-йога',
     instructorName: 'Владимир Радецкий',
@@ -247,7 +243,6 @@ export const WEEKLY_SCHEDULE: ScheduleSlot[] = [
     dayKey: 'mon',
     dayShort: 'Пн',
     dayName: 'Понедельник',
-    dateLabel: '21.12',
     timeRange: '18:30–19:30',
     title: 'Мягкий фитнес для женщин 45+',
     instructorName: 'Ольга Звягинцева',
@@ -258,7 +253,6 @@ export const WEEKLY_SCHEDULE: ScheduleSlot[] = [
     dayKey: 'mon',
     dayShort: 'Пн',
     dayName: 'Понедельник',
-    dateLabel: '21.12',
     timeRange: '19:30–20:30',
     title: 'Нейрободифлекс',
     instructorName: 'Ксения Горшкова',
@@ -269,7 +263,6 @@ export const WEEKLY_SCHEDULE: ScheduleSlot[] = [
     dayKey: 'mon',
     dayShort: 'Пн',
     dayName: 'Понедельник',
-    dateLabel: '21.12',
     timeRange: '20:00–22:00',
     title: 'Хатха-йога + Медитация',
     instructorName: 'Александр Исаев',
@@ -277,13 +270,12 @@ export const WEEKLY_SCHEDULE: ScheduleSlot[] = [
     pass: true,
   },
 
-  // Вторник — 22.12
+  // Вторник
   {
     id: 'tue-1100-babadzhanova',
     dayKey: 'tue',
     dayShort: 'Вт',
     dayName: 'Вторник',
-    dateLabel: '22.12',
     timeRange: '11:00–12:30',
     title: 'Йога для беременных',
     instructorName: 'Марина Бабаджанова',
@@ -294,7 +286,6 @@ export const WEEKLY_SCHEDULE: ScheduleSlot[] = [
     dayKey: 'tue',
     dayShort: 'Вт',
     dayName: 'Вторник',
-    dateLabel: '22.12',
     timeRange: '18:30–20:00',
     title: 'Хатха-йога для начинающих',
     instructorName: 'Владимир Догадайло',
@@ -306,7 +297,6 @@ export const WEEKLY_SCHEDULE: ScheduleSlot[] = [
     dayKey: 'tue',
     dayShort: 'Вт',
     dayName: 'Вторник',
-    dateLabel: '22.12',
     timeRange: '19:00–20:30',
     title: 'Телесно-танцевальная практика',
     instructorName: 'Людмила Воловик',
@@ -317,20 +307,18 @@ export const WEEKLY_SCHEDULE: ScheduleSlot[] = [
     dayKey: 'tue',
     dayShort: 'Вт',
     dayName: 'Вторник',
-    dateLabel: '22.12',
     timeRange: '20:00–21:30',
     title: 'Йога Айенгара',
     instructorName: 'Анна Кулиш',
     pass: false,
   },
 
-  // Среда — 23.12
+  // Среда
   {
     id: 'wed-0700-isaev',
     dayKey: 'wed',
     dayShort: 'Ср',
     dayName: 'Среда',
-    dateLabel: '23.12',
     timeRange: '07:00–09:00',
     title: 'Хатха-йога + Медитация',
     instructorName: 'Александр Исаев',
@@ -342,7 +330,6 @@ export const WEEKLY_SCHEDULE: ScheduleSlot[] = [
     dayKey: 'wed',
     dayShort: 'Ср',
     dayName: 'Среда',
-    dateLabel: '23.12',
     timeRange: '09:00–10:00',
     title: 'Нейрободифлекс',
     instructorName: 'Ксения Горшкова',
@@ -353,7 +340,6 @@ export const WEEKLY_SCHEDULE: ScheduleSlot[] = [
     dayKey: 'wed',
     dayShort: 'Ср',
     dayName: 'Среда',
-    dateLabel: '23.12',
     timeRange: '09:30–11:00',
     title: 'Йога Айенгара',
     instructorName: 'Анна Кулиш',
@@ -364,7 +350,6 @@ export const WEEKLY_SCHEDULE: ScheduleSlot[] = [
     dayKey: 'wed',
     dayShort: 'Ср',
     dayName: 'Среда',
-    dateLabel: '23.12',
     timeRange: '18:00–19:30',
     title: 'Хатха-йога',
     instructorName: 'Владимир Радецкий',
@@ -375,7 +360,6 @@ export const WEEKLY_SCHEDULE: ScheduleSlot[] = [
     dayKey: 'wed',
     dayShort: 'Ср',
     dayName: 'Среда',
-    dateLabel: '23.12',
     timeRange: '18:30–19:30',
     title: 'Мягкий фитнес для женщин 45+',
     instructorName: 'Ольга Звягинцева',
@@ -386,7 +370,6 @@ export const WEEKLY_SCHEDULE: ScheduleSlot[] = [
     dayKey: 'wed',
     dayShort: 'Ср',
     dayName: 'Среда',
-    dateLabel: '23.12',
     timeRange: '19:30–20:30',
     title: 'Нейрободифлекс',
     instructorName: 'Ксения Горшкова',
@@ -397,7 +380,6 @@ export const WEEKLY_SCHEDULE: ScheduleSlot[] = [
     dayKey: 'wed',
     dayShort: 'Ср',
     dayName: 'Среда',
-    dateLabel: '23.12',
     timeRange: '20:00–22:00',
     title: 'Хатха-йога + Медитация',
     instructorName: 'Александр Исаев',
@@ -405,13 +387,12 @@ export const WEEKLY_SCHEDULE: ScheduleSlot[] = [
     pass: true,
   },
 
-  // Четверг — 24.12
+  // Четверг
   {
     id: 'thu-0930-bruk',
     dayKey: 'thu',
     dayShort: 'Чт',
     dayName: 'Четверг',
-    dateLabel: '24.12',
     timeRange: '09:30–11:00',
     title: 'Женская йога',
     instructorName: 'Светлана Брук',
@@ -422,7 +403,6 @@ export const WEEKLY_SCHEDULE: ScheduleSlot[] = [
     dayKey: 'thu',
     dayShort: 'Чт',
     dayName: 'Четверг',
-    dateLabel: '24.12',
     timeRange: '11:00–12:30',
     title: 'Йога для беременных',
     instructorName: 'Марина Бабаджанова',
@@ -433,7 +413,6 @@ export const WEEKLY_SCHEDULE: ScheduleSlot[] = [
     dayKey: 'thu',
     dayShort: 'Чт',
     dayName: 'Четверг',
-    dateLabel: '24.12',
     timeRange: '18:30–20:00',
     title: 'Хатха-йога для начинающих',
     instructorName: 'Владимир Догадайло',
@@ -445,7 +424,6 @@ export const WEEKLY_SCHEDULE: ScheduleSlot[] = [
     dayKey: 'thu',
     dayShort: 'Чт',
     dayName: 'Четверг',
-    dateLabel: '24.12',
     timeRange: '20:00–21:00',
     title: 'Кундалини-йога',
     instructorName: 'Елена Медведева',
@@ -457,20 +435,18 @@ export const WEEKLY_SCHEDULE: ScheduleSlot[] = [
     dayKey: 'thu',
     dayShort: 'Чт',
     dayName: 'Четверг',
-    dateLabel: '24.12',
     timeRange: '20:00–21:30',
     title: 'Йога Айенгара',
     instructorName: 'Анна Кулиш',
     pass: false,
   },
 
-  // Пятница — 25.12
+  // Пятница
   {
     id: 'fri-0700-isaev',
     dayKey: 'fri',
     dayShort: 'Пт',
     dayName: 'Пятница',
-    dateLabel: '25.12',
     timeRange: '07:00–09:00',
     title: 'Хатха-йога + Медитация',
     instructorName: 'Александр Исаев',
@@ -482,7 +458,6 @@ export const WEEKLY_SCHEDULE: ScheduleSlot[] = [
     dayKey: 'fri',
     dayShort: 'Пт',
     dayName: 'Пятница',
-    dateLabel: '25.12',
     timeRange: '09:00–10:00',
     title: 'Нейрободифлекс',
     instructorName: 'Ксения Горшкова',
@@ -493,7 +468,6 @@ export const WEEKLY_SCHEDULE: ScheduleSlot[] = [
     dayKey: 'fri',
     dayShort: 'Пт',
     dayName: 'Пятница',
-    dateLabel: '25.12',
     timeRange: '09:30–11:00',
     title: 'Йога Айенгара',
     instructorName: 'Анна Кулиш',
@@ -504,7 +478,6 @@ export const WEEKLY_SCHEDULE: ScheduleSlot[] = [
     dayKey: 'fri',
     dayShort: 'Пт',
     dayName: 'Пятница',
-    dateLabel: '25.12',
     timeRange: '18:00–19:30',
     title: 'Хатха-йога',
     instructorName: 'Владимир Радецкий',
@@ -515,7 +488,6 @@ export const WEEKLY_SCHEDULE: ScheduleSlot[] = [
     dayKey: 'fri',
     dayShort: 'Пт',
     dayName: 'Пятница',
-    dateLabel: '25.12',
     timeRange: '18:30–20:00',
     title: 'Чай с психологом',
     instructorName: 'Александр Исаев',
@@ -527,7 +499,6 @@ export const WEEKLY_SCHEDULE: ScheduleSlot[] = [
     dayKey: 'fri',
     dayShort: 'Пт',
     dayName: 'Пятница',
-    dateLabel: '25.12',
     timeRange: '19:30–20:30',
     title: 'Нейрободифлекс',
     instructorName: 'Ксения Горшкова',
@@ -538,7 +509,6 @@ export const WEEKLY_SCHEDULE: ScheduleSlot[] = [
     dayKey: 'fri',
     dayShort: 'Пт',
     dayName: 'Пятница',
-    dateLabel: '25.12',
     timeRange: '20:00–22:00',
     title: 'Хатха-йога + Медитация',
     instructorName: 'Александр Исаев',
@@ -546,13 +516,12 @@ export const WEEKLY_SCHEDULE: ScheduleSlot[] = [
     pass: true,
   },
 
-  // Суббота — 26.12
+  // Суббота
   {
     id: 'sat-1000-nepritvorennaya',
     dayKey: 'sat',
     dayShort: 'Сб',
     dayName: 'Суббота',
-    dateLabel: '26.12',
     timeRange: '10:00–11:00',
     title: 'Телесно-голосовые практики',
     instructorName: 'Юлия Непритворенная',
@@ -563,7 +532,6 @@ export const WEEKLY_SCHEDULE: ScheduleSlot[] = [
     dayKey: 'sat',
     dayShort: 'Сб',
     dayName: 'Суббота',
-    dateLabel: '26.12',
     timeRange: '12:00–14:00',
     title: 'ОШО Чакровое дыхание · медитация',
     instructorName: 'Анна Трехсвоякова',
@@ -574,7 +542,6 @@ export const WEEKLY_SCHEDULE: ScheduleSlot[] = [
     dayKey: 'sat',
     dayShort: 'Сб',
     dayName: 'Суббота',
-    dateLabel: '26.12',
     timeRange: '16:00–18:00',
     title: 'Практика «Возврат осколков Души»',
     instructorName: 'Юрий Корчин',
@@ -585,7 +552,6 @@ export const WEEKLY_SCHEDULE: ScheduleSlot[] = [
     dayKey: 'sat',
     dayShort: 'Сб',
     dayName: 'Суббота',
-    dateLabel: '26.12',
     timeRange: '18:30–20:00',
     title: 'Хатха-йога для начинающих',
     instructorName: 'Владимир Догадайло',
@@ -597,20 +563,18 @@ export const WEEKLY_SCHEDULE: ScheduleSlot[] = [
     dayKey: 'sat',
     dayShort: 'Сб',
     dayName: 'Суббота',
-    dateLabel: '26.12',
     timeRange: '19:00–23:00',
     title: 'Новогодняя Тантра-встреча',
     instructorName: 'Людмила Черненко',
     pass: false,
   },
 
-  // Воскресенье — 27.12
+  // Воскресенье
   {
     id: 'sun-0830-marinov',
     dayKey: 'sun',
     dayShort: 'Вс',
     dayName: 'Воскресенье',
-    dateLabel: '27.12',
     timeRange: '08:30–09:30',
     title: 'Цигун',
     instructorName: 'Михаил Маринов',
@@ -621,7 +585,6 @@ export const WEEKLY_SCHEDULE: ScheduleSlot[] = [
     dayKey: 'sun',
     dayShort: 'Вс',
     dayName: 'Воскресенье',
-    dateLabel: '27.12',
     timeRange: '09:00–10:00',
     title: 'Нейрободифлекс',
     instructorName: 'Ксения Горшкова',
@@ -632,7 +595,6 @@ export const WEEKLY_SCHEDULE: ScheduleSlot[] = [
     dayKey: 'sun',
     dayShort: 'Вс',
     dayName: 'Воскресенье',
-    dateLabel: '27.12',
     timeRange: '09:30–11:00',
     title: 'Хатха-йога + Нидра',
     instructorName: 'Александр Исаев',
@@ -644,7 +606,6 @@ export const WEEKLY_SCHEDULE: ScheduleSlot[] = [
     dayKey: 'sun',
     dayShort: 'Вс',
     dayName: 'Воскресенье',
-    dateLabel: '27.12',
     timeRange: '11:00–13:00',
     title: 'Медитация',
     instructorName: 'Александр Исаев',
@@ -656,7 +617,6 @@ export const WEEKLY_SCHEDULE: ScheduleSlot[] = [
     dayKey: 'sun',
     dayShort: 'Вс',
     dayName: 'Воскресенье',
-    dateLabel: '27.12',
     timeRange: '11:00–12:30',
     title: 'Кундалини-йога',
     instructorName: 'Елена Медведева',
@@ -668,7 +628,6 @@ export const WEEKLY_SCHEDULE: ScheduleSlot[] = [
     dayKey: 'sun',
     dayShort: 'Вс',
     dayName: 'Воскресенье',
-    dateLabel: '27.12',
     timeRange: '19:00–20:00',
     title: 'Йога',
     instructorName: 'Сергей Серебряков',

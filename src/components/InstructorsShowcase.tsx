@@ -48,15 +48,16 @@ export function InstructorsShowcase({
     <section
       id="instructors"
       aria-label="Преподаватели единого абонемента"
-      className="scroll-mt-24 border-b border-[var(--border-hairline)] py-8 sm:py-12 lg:py-16"
+      className="scroll-mt-28 border-b border-[var(--border-hairline)] pt-5 pb-9 sm:py-12 md:scroll-mt-24 lg:py-16"
     >
       <div className="mx-auto max-w-[1320px] px-5 sm:px-8 lg:px-12">
-        {/* Mobile (< 768px): Clean Editorial Switcher (non-sticky to preserve viewport height) */}
-        <div className="mb-7 border-b border-[var(--border-hairline)] pb-4 md:hidden">
+        {/* Mobile (< 768px): Clean Editorial Switcher (visible above the fold) */}
+        <div className="mb-5 border-b border-[var(--border-hairline)] pb-3.5 md:hidden">
           <div
             role="tablist"
             aria-label="Выбор преподавателя"
-            className="flex items-center gap-2 overflow-x-auto pb-1"
+            data-testid="mobile-instructor-switcher"
+            className="flex items-center gap-2 overflow-x-auto pb-0.5"
           >
             {CORE_INSTRUCTORS.map((instructor, idx) => {
               const isSelected = idx === activeIndex;
@@ -67,9 +68,9 @@ export function InstructorsShowcase({
                   role="tab"
                   aria-selected={isSelected}
                   onClick={() => onSelectIndex(idx)}
-                  className={`flex min-h-[42px] shrink-0 items-center gap-2 rounded-full border px-4 py-1.5 text-xs transition-colors ${
+                  className={`flex min-h-[40px] shrink-0 items-center justify-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs leading-none transition-colors ${
                     isSelected
-                      ? 'border-[var(--accent-terracotta)] bg-[var(--accent-terracotta)] text-[#F4EFE6]'
+                      ? 'border-[var(--accent-terracotta)] bg-[var(--accent-terracotta)] text-[#FFFFFF]'
                       : 'border-[var(--border-hairline-strong)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]'
                   }`}
                 >
