@@ -43,7 +43,6 @@ const LIMITS = {
   maxVersionLength: 32,
   rateLimitWindowSec: 60,
   maxRequestsPerWindow: 25,
-  responseIdCacheTtlSec: 6 * 60 * 60, // 6 часов
 };
 
 function getSpreadsheetId_() {
@@ -131,14 +130,8 @@ function normalizeListField_(items, customText, maxLength) {
 function findExistingRowByResponseId_(sheet, responseId) {
   const lastRow = sheet.getLastRow();
   if (lastRow <= 1) return 0;
-
-  const values = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
-  for (let i = values.length - 1; i >= 0; i--) {
-    if (String(values[i][0] || '').trim() === responseId) {
-      return i + 2;
-    }
-  }
-  return 0;
+  const match = sheet.getRange(2, 1, lastRow - 1, 1).createTextFinder(responseId).matchEntireCell(true).matchCase(true).findNext();
+  return match ? match.getRow() : 0;
 }
 
 function checkGlobalRateLimit_(cache) {
@@ -172,13 +165,14 @@ function doGet() {
 
 function doPost(e) {
   const lock = LockService.getScriptLock();
+  let locked = false;
   try {
     const raw =
       e && e.postData && typeof e.postData.contents === 'string'
         ? e.postData.contents
         : '';
 
-    if (!raw || raw.length > LIMITS.maxPayloadBytes) {
+    if (!raw || Utilities.newBlob(raw).getBytes().length > LIMITS.maxPayloadBytes) {
       return jsonResponse_({
         ok: false,
         saved: false,
@@ -199,7 +193,7 @@ function doPost(e) {
       });
     }
 
-    if (!data || typeof data !== 'object') {
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
       return jsonResponse_({
         ok: false,
         saved: false,
@@ -209,7 +203,7 @@ function doPost(e) {
     }
 
     // 1. Антиспам: honeypot-поле должно оставаться пустым
-    if (typeof data.website === 'string' && data.website.trim().length > 0) {
+    if (typeof data.website !== 'string' || data.website.trim().length > 0) {
       return jsonResponse_({
         ok: false,
         saved: false,
@@ -219,7 +213,7 @@ function doPost(e) {
     }
 
     // 2. Антиспам: минимальное время заполнения формы человеком
-    const elapsedMs = Number(data.elapsedMs);
+    const elapsedMs = data.elapsedMs;
     if (!Number.isFinite(elapsedMs) || elapsedMs < LIMITS.minElapsedMs) {
       return jsonResponse_({
         ok: false,
@@ -231,13 +225,30 @@ function doPost(e) {
 
     // 3. Проверка уникального ID ответа
     const responseId = typeof data.responseId === 'string' ? data.responseId.trim() : '';
-    if (!/^[a-zA-Z0-9_-]{8,64}$/.test(responseId)) {
+    if (!/^mst-[a-zA-Z0-9_-]{4,60}$/.test(responseId)) {
       return jsonResponse_({
         ok: false,
         saved: false,
         code: 'INVALID_RESPONSE_ID',
         error: 'Некорректный идентификатор ответа.',
       });
+    }
+
+    const listFields = ['practices', 'needs', 'conditions'];
+    const validLists = listFields.every(function (key) {
+      const values = data[key];
+      return Array.isArray(values) && values.length <= LIMITS.maxListItems &&
+        values.every(function (item) { return typeof item === 'string' && item.trim().length > 0 && item.length <= 160; }) &&
+        new Set(values).size === values.length;
+    });
+    const textLimits = { practicesCustom: 300, needsCustom: 300, conditionsCustom: 300,
+      comment: LIMITS.maxCommentLength, source: LIMITS.maxSourceLength };
+    const validText = Object.keys(textLimits).every(function (key) {
+      return typeof data[key] === 'string' && data[key].length <= textLimits[key];
+    });
+    if (!validLists || !validText || data.surveyVersion !== 'v1.0') {
+      return jsonResponse_({ ok: false, saved: false, code: 'INVALID_SCHEMA',
+        error: 'Некорректный формат ответа. Обновите страницу и повторите опрос.' });
     }
 
     // 4. Нормализация и валидация содержательных полей (строго анонимно)
@@ -247,8 +258,8 @@ function doPost(e) {
       LIMITS.maxFieldLength
     );
     const needsCell = normalizeListField_(
-      data.needs || data.goals,
-      data.needsCustom || data.goalsCustom,
+      data.needs,
+      data.needsCustom,
       LIMITS.maxFieldLength
     );
     const conditionsCell = normalizeListField_(
@@ -271,45 +282,22 @@ function doPost(e) {
 
     // 5. Атомарная проверка заголовков, идемпотентности по responseId и запись строки
     lock.waitLock(10000);
+    locked = true;
 
     const cache = CacheService.getScriptCache();
-    const idCacheKey = 'id:' + responseId;
-    const cachedRow = cache.get(idCacheKey);
-
-    if (cachedRow) {
-      return jsonResponse_({
-        ok: true,
-        saved: true,
-        duplicate: true,
-        responseId: responseId,
-        rowNumber: Number(cachedRow) || undefined,
-        sheet: TARGET_SHEET_NAME,
-      });
-    }
-
-    if (!checkGlobalRateLimit_(cache)) {
-      return jsonResponse_({
-        ok: false,
-        saved: false,
-        code: 'RATE_LIMITED',
-        error: 'Слишком много отправок за минуту. Повторите чуть позже.',
-      });
-    }
-
     const sheetCheck = getValidatedTargetSheet_();
     if (!sheetCheck.ok) {
       return jsonResponse_({
         ok: false,
         saved: false,
         code: 'HEADER_MISMATCH',
-        error: sheetCheck.error,
+        error: 'Хранилище временно недоступно. Повторите попытку позже.',
       });
     }
 
     const sheet = sheetCheck.sheet;
     const existingRow = findExistingRowByResponseId_(sheet, responseId);
     if (existingRow > 0) {
-      cache.put(idCacheKey, String(existingRow), LIMITS.responseIdCacheTtlSec);
       const existingDateVal = sheet.getRange(existingRow, 2).getValue();
       const existingRecordedAt =
         existingDateVal instanceof Date
@@ -325,6 +313,11 @@ function doPost(e) {
         rowNumber: existingRow,
         sheet: TARGET_SHEET_NAME,
       });
+    }
+
+    if (!checkGlobalRateLimit_(cache)) {
+      return jsonResponse_({ ok: false, saved: false, code: 'RATE_LIMITED',
+        error: 'Слишком много отправок за минуту. Повторите чуть позже.' });
     }
 
     // Нативное значение Date для аналитики, фильтров и сводных таблиц Google Sheets
@@ -347,7 +340,6 @@ function doPost(e) {
     sheet.getRange(rowNumber, 2).setNumberFormat(DATE_DISPLAY_FORMAT);
     SpreadsheetApp.flush();
 
-    cache.put(idCacheKey, String(rowNumber), LIMITS.responseIdCacheTtlSec);
 
     return jsonResponse_({
       ok: true,
@@ -367,7 +359,7 @@ function doPost(e) {
     });
   } finally {
     try {
-      lock.releaseLock();
+      if (locked) lock.releaseLock();
     } catch (_) {
       // ignore if lock was not acquired
     }
