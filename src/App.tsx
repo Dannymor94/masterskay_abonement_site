@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  motion,
   useMotionValue,
   useReducedMotion,
   useSpring,
@@ -16,11 +15,14 @@ import {
 import {
   DEFAULT_SCHEDULE_FILTERS,
   getNextInstructorIndex,
-  type BookingSubmissionRecord,
+  resolveInstructorIndexFromUrl,
   type ScheduleFilterState,
+  type TelegramBookingTarget,
 } from './utils/studioLogic';
-import { BookingDrawer, type BookingTarget } from './components/BookingDrawer';
+import { AmbientLightVeil } from './components/AmbientLightVeil';
+import { BookingDrawer } from './components/BookingDrawer';
 import { CustomCursor } from './components/CustomCursor';
+import { DemandSurveySection } from './components/DemandSurveySection';
 import { InstructorsShowcase } from './components/InstructorsShowcase';
 import { PageIntro } from './components/PageIntro';
 import { PassesSection } from './components/PassesSection';
@@ -29,7 +31,16 @@ import { StudioFooter } from './components/StudioFooter';
 import { TopBar } from './components/TopBar';
 
 const THEME_STORAGE_KEY = 'masterskaya_rostov_theme_v1';
-const BOOKINGS_STORAGE_KEY = 'masterskaya_rostov_bookings_v1';
+
+function getInitialInstructorIndex(): number {
+  if (typeof window === 'undefined') return 0;
+  return resolveInstructorIndexFromUrl(
+    window.location.search,
+    window.location.hash,
+    window.location.pathname,
+    CORE_INSTRUCTORS
+  );
+}
 
 export default function App() {
   const prefersReducedMotion = useReducedMotion();
@@ -45,14 +56,16 @@ export default function App() {
   const [activeSection, setActiveSection] = useState<
     'instructors' | 'schedule' | 'passes'
   >('instructors');
-  const [activeInstructorIndex, setActiveInstructorIndex] = useState<number>(0);
+  const [activeInstructorIndex, setActiveInstructorIndex] = useState<number>(
+    getInitialInstructorIndex
+  );
 
   const [scheduleFilters, setScheduleFilters] = useState<ScheduleFilterState>(
     DEFAULT_SCHEDULE_FILTERS
   );
 
   const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
-  const [bookingTarget, setBookingTarget] = useState<BookingTarget | null>(null);
+  const [bookingTarget, setBookingTarget] = useState<TelegramBookingTarget | null>(null);
 
   // Ambient cursor spotlight via pure GPU transform MotionValues (never useState on mousemove)
   const pointerX = useMotionValue(520);
@@ -76,7 +89,42 @@ export default function App() {
     }
   }, [isEvening]);
 
-  // Track active module reliably across tariffs, FAQ, and footer on all viewports
+  // Keep personal instructor deep link (?master=<id>) in sync and survive browser back/forward
+  const handleSelectInstructorIndex = (nextIndex: number) => {
+    const bounded =
+      nextIndex >= 0 && nextIndex < CORE_INSTRUCTORS.length ? nextIndex : 0;
+    setActiveInstructorIndex(bounded);
+
+    if (typeof window !== 'undefined') {
+      const instructor = CORE_INSTRUCTORS[bounded];
+      if (instructor) {
+        try {
+          const url = new URL(window.location.href);
+          url.searchParams.set('master', instructor.id);
+          window.history.replaceState(null, '', url.toString());
+        } catch {
+          // ignore history errors in constrained frames
+        }
+      }
+    }
+  };
+
+  useEffect(() => {
+    const syncFromLocation = () => {
+      const idx = resolveInstructorIndexFromUrl(
+        window.location.search,
+        window.location.hash,
+        window.location.pathname,
+        CORE_INSTRUCTORS
+      );
+      setActiveInstructorIndex(idx);
+    };
+
+    window.addEventListener('popstate', syncFromLocation);
+    return () => window.removeEventListener('popstate', syncFromLocation);
+  }, []);
+
+  // Track active module reliably across tariffs, survey, FAQ, and footer on all viewports
   useEffect(() => {
     const ids: Array<'instructors' | 'schedule' | 'passes'> = [
       'instructors',
@@ -88,24 +136,28 @@ export default function App() {
 
     const updateActiveSection = () => {
       rafId = null;
-      const footerEl = document.querySelector('footer');
+      const footerEl = document.getElementById('studio-footer');
       const passesEl = document.getElementById('passes');
 
-      // Trigger line in the upper-middle reading band (equivalent to rootMargin -15% 0 -55% 0)
       const triggerLine = Math.max(
         window.innerWidth < 768 ? 140 : 120,
         Math.round(window.innerHeight * 0.42)
       );
 
-      // Highlight «Абонементы» whenever tariffs or footer dominate the viewport
       const scrollBottom = window.scrollY + window.innerHeight;
       const docHeight = document.documentElement.scrollHeight;
       const footerInView =
-        footerEl !== null && footerEl.getBoundingClientRect().top <= window.innerHeight - 40;
+        window.scrollY > 120 &&
+        footerEl !== null &&
+        footerEl.getBoundingClientRect().top <= window.innerHeight - 40;
       const passesInFocus =
         passesEl !== null && passesEl.getBoundingClientRect().top <= triggerLine;
 
-      if (docHeight - scrollBottom <= 160 || footerInView || passesInFocus) {
+      if (
+        (window.scrollY > 120 && docHeight - scrollBottom <= 160) ||
+        footerInView ||
+        passesInFocus
+      ) {
         setActiveSection('passes');
         return;
       }
@@ -157,19 +209,19 @@ export default function App() {
       }
 
       if (e.key === 'ArrowRight') {
-        setActiveInstructorIndex((prev) =>
-          getNextInstructorIndex(prev, 'next', CORE_INSTRUCTORS.length)
+        handleSelectInstructorIndex(
+          getNextInstructorIndex(activeInstructorIndex, 'next', CORE_INSTRUCTORS.length)
         );
       } else if (e.key === 'ArrowLeft') {
-        setActiveInstructorIndex((prev) =>
-          getNextInstructorIndex(prev, 'prev', CORE_INSTRUCTORS.length)
+        handleSelectInstructorIndex(
+          getNextInstructorIndex(activeInstructorIndex, 'prev', CORE_INSTRUCTORS.length)
         );
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [drawerOpen]);
+  }, [drawerOpen, activeInstructorIndex]);
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (prefersReducedMotion || e.pointerType !== 'mouse') return;
@@ -197,6 +249,13 @@ export default function App() {
     handleBookPass(trial);
   };
 
+  const handleOpenConsult = () => {
+    const activeInstructor =
+      CORE_INSTRUCTORS[activeInstructorIndex] ?? CORE_INSTRUCTORS[0];
+    setBookingTarget({ kind: 'consult', sourceInstructor: activeInstructor });
+    setDrawerOpen(true);
+  };
+
   const handleShowInstructorSchedule = (instructorId: CoreInstructorId) => {
     setScheduleFilters({
       ...DEFAULT_SCHEDULE_FILTERS,
@@ -212,20 +271,8 @@ export default function App() {
     }
   };
 
-  const handleSaveBooking = (record: BookingSubmissionRecord) => {
-    try {
-      const existingRaw = localStorage.getItem(BOOKINGS_STORAGE_KEY);
-      const existing = existingRaw
-        ? (JSON.parse(existingRaw) as BookingSubmissionRecord[])
-        : [];
-      localStorage.setItem(
-        BOOKINGS_STORAGE_KEY,
-        JSON.stringify([record, ...(Array.isArray(existing) ? existing : [])])
-      );
-    } catch {
-      // ignore storage errors
-    }
-  };
+  const activeInstructorId =
+    CORE_INSTRUCTORS[activeInstructorIndex]?.id ?? CORE_INSTRUCTORS[0]?.id ?? 'unknown';
 
   return (
     <div
@@ -235,20 +282,12 @@ export default function App() {
       {/* Subtle Tactile Paper / Plaster Grain Overlay */}
       <div aria-hidden="true" className="paper-grain-overlay" />
 
-      {/* GPU-Composited Warm Ambient Spotlight Following Pointer */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
-      >
-        <motion.div
-          className="h-[680px] w-[680px] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-90 will-change-transform"
-          style={{
-            x: prefersReducedMotion ? 420 : smoothX,
-            y: prefersReducedMotion ? 240 : smoothY,
-            background: 'radial-gradient(circle, var(--light-pool) 0%, transparent 68%)',
-          }}
-        />
-      </div>
+      {/* Signature Architectural Studio Sunlight / Evening Lamp Veil */}
+      <AmbientLightVeil
+        isEvening={isEvening}
+        smoothX={smoothX}
+        smoothY={smoothY}
+      />
 
       {/* Desktop Contextual Tactile Cursor */}
       <CustomCursor />
@@ -261,13 +300,16 @@ export default function App() {
         onSelectSection={setActiveSection}
       />
 
-      {/* 3 Tightly Connected Modules: Преподаватели · Расписание · Абонементы */}
-      <main className="relative z-10 flex-1">
-        <PageIntro onOpenTrialPass={handleOpenTrialPass} />
+      {/* Connected Modules: Преподаватели · Расписание · Абонементы · Опрос спроса */}
+      <main id="main-content" className="relative z-10 flex-1">
+        <PageIntro
+          onOpenTrialPass={handleOpenTrialPass}
+          onOpenConsult={handleOpenConsult}
+        />
 
         <InstructorsShowcase
           activeIndex={activeInstructorIndex}
-          onSelectIndex={setActiveInstructorIndex}
+          onSelectIndex={handleSelectInstructorIndex}
           isEvening={isEvening}
           onBookInstructor={handleBookInstructor}
           onShowInstructorSchedule={handleShowInstructorSchedule}
@@ -280,6 +322,8 @@ export default function App() {
         />
 
         <PassesSection onSelectPass={handleBookPass} />
+
+        <DemandSurveySection activeInstructorId={activeInstructorId} />
       </main>
 
       {/* Minimal Architectural Footer */}
@@ -287,12 +331,11 @@ export default function App() {
         <StudioFooter />
       </div>
 
-      {/* Unified Slide-Over Booking Drawer */}
+      {/* Direct Telegram Sales Drawer (Zero Fake Submissions, Zero localStorage Leads) */}
       <BookingDrawer
         isOpen={drawerOpen}
         target={bookingTarget}
         onClose={() => setDrawerOpen(false)}
-        onSubmitBooking={handleSaveBooking}
       />
     </div>
   );

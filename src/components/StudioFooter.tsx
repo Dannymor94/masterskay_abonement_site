@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, Send } from 'lucide-react';
 import { FOOTER_EASTER_EGG, STUDIO_INFO } from '../data/studioData';
 
 interface TrailDot {
@@ -84,20 +84,49 @@ export function StudioFooter() {
   }, []);
 
   return (
-    <footer className="overflow-x-clip bg-[var(--bg-primary)] py-12 transition-colors duration-500 sm:py-16">
+    <footer
+      id="studio-footer"
+      className="overflow-x-clip bg-[var(--bg-primary)] py-10 transition-colors duration-500 sm:py-14"
+    >
       <div className="mx-auto max-w-[1320px] px-5 sm:px-8 lg:px-12">
         <div className="grid grid-cols-1 items-start gap-8 sm:gap-10 lg:grid-cols-12 lg:gap-10">
-          {/* Rostov-on-Don Address, Hours & Contacts */}
+          {/* Rostov-on-Don Address, Hours & Official Contacts */}
           <div className="min-w-0 lg:col-span-7">
             <p className="text-[11px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
               {STUDIO_INFO.fullName} · {STUDIO_INFO.hoursFull}
             </p>
-            <p className="mt-3 font-editorial text-2xl font-light text-[var(--text-primary)] sm:text-3xl">
+            <p className="mt-2.5 font-editorial text-2xl font-light text-[var(--text-primary)] sm:text-3xl">
               {STUDIO_INFO.address}
             </p>
             <p className="mt-1.5 text-xs text-[var(--text-muted)]">
               {STUDIO_INFO.bookingNote}
             </p>
+
+            {/* Primary Telegram Channels */}
+            <div className="mt-5 flex flex-wrap items-center gap-2.5">
+              <a
+                href={STUDIO_INFO.telegramSalesUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="footer-telegram-sales"
+                className="inline-flex min-h-[40px] items-center gap-2 rounded-full bg-[var(--accent-terracotta)] px-4 py-2 text-xs font-medium text-[#FFFFFF] transition-colors hover:bg-[#b24d28]"
+              >
+                <Send size={13} aria-hidden="true" />
+                <span>Запись в Telegram {STUDIO_INFO.telegramSalesHandle}</span>
+                <ArrowUpRight size={13} aria-hidden="true" />
+              </a>
+
+              <a
+                href={STUDIO_INFO.telegramChannelUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="footer-telegram-channel"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-[var(--border-hairline-strong)] px-4 py-2 text-xs text-[var(--text-primary)] transition-colors hover:border-[var(--accent-terracotta)] hover:text-[var(--accent-terracotta)] dark:hover:border-[var(--accent-amber)] dark:hover:text-[var(--accent-amber)]"
+              >
+                <span>Канал {STUDIO_INFO.telegramChannelHandle}</span>
+                <ArrowUpRight size={13} aria-hidden="true" />
+              </a>
+            </div>
 
             <div className="mt-5 flex flex-col gap-3 text-sm text-[var(--text-secondary)]">
               <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
@@ -144,23 +173,16 @@ export function StudioFooter() {
             </div>
           </div>
 
-          {/* Quiet Hidden Light-Mark Easter Egg */}
+          {/* Quiet Hidden Light-Mark Easter Egg (Native Semantic Button) */}
           <div className="w-full min-w-0 lg:col-span-5">
-            <div
+            <button
+              type="button"
               onPointerEnter={() => setPhraseLit(true)}
               onClick={() => setPhraseLit((prev) => !prev)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  setPhraseLit((prev) => !prev);
-                }
-              }}
-              role="button"
-              tabIndex={0}
               aria-expanded={phraseLit}
               data-cursor="Свет"
               data-testid="footer-light-mark"
-              className="relative box-border w-full max-w-full overflow-hidden border border-[var(--border-hairline)] bg-[var(--bg-secondary)]/55 p-4 text-left transition-colors duration-300 hover:border-[var(--accent-amber)]/65 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-terracotta)] sm:p-5"
+              className="relative box-border block w-full max-w-full overflow-hidden border border-[var(--border-hairline)] bg-[var(--bg-secondary)]/55 p-4 text-left transition-colors duration-300 hover:border-[var(--accent-amber)]/65 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-terracotta)] sm:p-5"
             >
               <canvas
                 ref={canvasRef}
@@ -201,15 +223,30 @@ export function StudioFooter() {
                   </p>
                 </div>
               </div>
-            </div>
+            </button>
           </div>
         </div>
 
-        <div className="mt-10 flex flex-col items-start justify-between gap-2 border-t border-[var(--border-hairline)] pt-5 text-xs text-[var(--text-muted)] sm:flex-row sm:items-center">
-          <p>
-            © 2026 {STUDIO_INFO.fullName} · {STUDIO_INFO.city}
-          </p>
-          <a href="#top" className="transition-colors hover:text-[var(--text-primary)]">
+        <div className="mt-9 flex flex-col items-start justify-between gap-3 border-t border-[var(--border-hairline)] pt-5 text-xs text-[var(--text-muted)] sm:flex-row sm:items-center">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+            <p>
+              © 2026 {STUDIO_INFO.fullName} · {STUDIO_INFO.city}
+            </p>
+            <span aria-hidden="true" className="hidden sm:inline">
+              ·
+            </span>
+            <a
+              href={STUDIO_INFO.telegramSupportUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="footer-telegram-support"
+              className="inline-flex items-center gap-1 transition-colors hover:text-[var(--text-primary)]"
+            >
+              <span>Предложения по сайту и техподдержка ({STUDIO_INFO.telegramSupportHandle})</span>
+              <ArrowUpRight size={12} aria-hidden="true" />
+            </a>
+          </div>
+          <a href="#top" className="shrink-0 transition-colors hover:text-[var(--text-primary)]">
             Наверх ↑
           </a>
         </div>

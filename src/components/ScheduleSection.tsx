@@ -1,6 +1,8 @@
 import { ArrowUpRight, RotateCcw } from 'lucide-react';
 import {
   CORE_INSTRUCTORS,
+  formatRub,
+  PRICING,
   SCHEDULE_DAYS,
   STUDIO_INFO,
   WEEKLY_SCHEDULE,
@@ -51,11 +53,11 @@ export function ScheduleSection({
     <section
       id="schedule"
       aria-labelledby="schedule-heading"
-      className="scroll-mt-28 border-b border-[var(--border-hairline)] py-12 sm:py-16 md:scroll-mt-24 lg:py-20"
+      className="scroll-mt-28 border-b border-[var(--border-hairline)] py-9 sm:py-13 md:scroll-mt-24 lg:py-16"
     >
       <div className="mx-auto max-w-[1320px] px-5 sm:px-8 lg:px-12">
         {/* Section Header + 2-Badge Editorial Legend */}
-        <div className="grid grid-cols-1 items-end gap-6 border-b border-[var(--border-hairline)] pb-7 lg:grid-cols-12 lg:gap-10">
+        <div className="grid grid-cols-1 items-end gap-5 border-b border-[var(--border-hairline)] pb-6 lg:grid-cols-12 lg:gap-10">
           <div className="lg:col-span-6">
             <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-[var(--accent-terracotta)] dark:text-[var(--accent-amber)]">
               РАСПИСАНИЕ ЗАЛА · {STUDIO_INFO.schedulePeriod}
@@ -79,7 +81,7 @@ export function ScheduleSection({
                 className="h-4 w-[3px] shrink-0 bg-[var(--accent-terracotta)]"
               />
               <span className="text-[var(--text-primary)]">
-                По абонементу · онлайн-запись
+                По абонементу · запись в Telegram
               </span>
             </div>
             <div className="flex items-center gap-2.5">
@@ -194,7 +196,11 @@ export function ScheduleSection({
 
             {/* Count & Reset */}
             <div className="flex items-center gap-4 text-xs text-[var(--text-muted)]">
-              <span className="tabular-figures" data-testid="schedule-count">
+              <span
+                className="tabular-figures"
+                data-testid="schedule-count"
+                aria-live="polite"
+              >
                 Найдено слотов: {filteredSlots.length}
               </span>
               {hasCustomFilters && (
@@ -234,7 +240,7 @@ export function ScheduleSection({
             {groupedDays.map((dayGroup) => (
               <div
                 key={dayGroup.key}
-                className="grid grid-cols-1 gap-4 py-7 lg:grid-cols-12 lg:gap-8"
+                className="grid grid-cols-1 gap-3.5 py-5 lg:grid-cols-12 lg:gap-8 lg:py-6"
               >
                 {/* Sticky Day Column on Desktop */}
                 <div className="lg:col-span-3">
@@ -303,29 +309,29 @@ export function ScheduleSection({
                         {slot.pass ? (
                           <>
                             <span className="text-[11px] font-medium tracking-[0.04em] text-[var(--accent-terracotta)] dark:text-[var(--accent-amber)]">
-                              По абонементу · 900 ₽
+                              По абонементу · {formatRub(PRICING.singleClass)}
                             </span>
                             <button
                               type="button"
                               onClick={() => onSelectSlot(slot)}
-                              data-cursor="Онлайн"
+                              data-cursor="Telegram"
                               className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-[var(--accent-terracotta)] px-3.5 py-1 text-xs font-medium text-[var(--accent-terracotta)] transition-colors hover:bg-[var(--accent-terracotta)] hover:text-[#F4EFE6] dark:border-[var(--accent-amber)] dark:text-[var(--accent-amber)] dark:hover:bg-[var(--accent-amber)] dark:hover:text-[#1B1714]"
                             >
-                              <span>Записаться онлайн</span>
+                              <span>Записаться в Telegram</span>
                               <ArrowUpRight size={13} aria-hidden="true" />
                             </button>
                           </>
                         ) : (
                           <>
                             <span className="text-[11px] text-[var(--text-muted)]">
-                              Запись и оплата через преподавателя
+                              Отдельная запись вне абонемента
                             </span>
                             <button
                               type="button"
                               onClick={() => onSelectSlot(slot)}
                               className="text-xs text-[var(--text-secondary)] underline decoration-[var(--border-hairline-strong)] underline-offset-4 transition-colors hover:text-[var(--text-primary)]"
                             >
-                              Уточнить запись
+                              Уточнить в Telegram
                             </button>
                           </>
                         )}

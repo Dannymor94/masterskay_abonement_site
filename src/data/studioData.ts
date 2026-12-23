@@ -1,13 +1,12 @@
-export type CoreInstructorId =
-  | 'alexander-isaev'
-  | 'vladimir-dogadaylo'
-  | 'elena-medvedeva';
+export type CoreInstructorId = string;
 
 export type DayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
 
 export interface MediaAsset {
   src: string;
   alt: string;
+  width: number;
+  height: number;
   objectPosition?: string;
 }
 
@@ -19,7 +18,7 @@ export interface InstructorLink {
 
 export interface CoreInstructor {
   id: CoreInstructorId;
-  number: string;
+  aliases: string[];
   firstName: string;
   name: string;
   dativeName: string;
@@ -34,7 +33,6 @@ export interface CoreInstructor {
   passSlotsSummary: string;
   extraNote?: string;
   links: InstructorLink[];
-  telegramDirectUrl?: string;
   mediaKey: keyof typeof MEDIA_ASSETS;
 }
 
@@ -54,6 +52,8 @@ export interface PassOption {
   id: string;
   title: string;
   subtitle: string;
+  price: number;
+  classesCount: number;
   priceLabel: string;
   perClassLabel: string;
   highlighted?: boolean;
@@ -66,20 +66,55 @@ export interface FaqItem {
   answer: string;
 }
 
+export interface DemandSurveyOption {
+  id: string;
+  label: string;
+}
+
+export interface DemandSurveyQuestion {
+  id: 'practices' | 'goals' | 'conditions';
+  stepNumber: string;
+  title: string;
+  hint: string;
+  customPlaceholder: string;
+  options: DemandSurveyOption[];
+}
+
+export function formatRub(amount: number): string {
+  return `${amount.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '\u00A0')}\u00A0₽`;
+}
+
+/** Single source of truth for all studio pass & class prices */
+export const PRICING = {
+  trialClasses: 2,
+  trialPrice: 1000,
+  trialValidDays: 14,
+  singleClass: 900,
+  pack4: { classes: 4, price: 2700 },
+  pack8: { classes: 8, price: 4800 },
+  pack12: { classes: 12, price: 6000 },
+} as const;
+
 export const MEDIA_ASSETS = {
   alexanderIsaev: {
-    src: '/assets/aistudio/image_33c3c200.png',
+    src: '/assets/instructors/alexander-isaev.webp',
     alt: 'Александр Исаев — преподаватель хатха-йоги, медитации и психолог центра практик Мастерская',
+    width: 960,
+    height: 887,
     objectPosition: '22% 18%',
   },
   vladimirDogadaylo: {
-    src: '/assets/aistudio/image_65c58ca1.png',
+    src: '/assets/instructors/vladimir-dogadaylo.webp',
     alt: 'Владимир Догадайло — преподаватель хатха-йоги, йога-нидры и медитации центра практик Мастерская',
+    width: 960,
+    height: 876,
     objectPosition: '54% 14%',
   },
   elenaMedvedeva: {
-    src: '/assets/aistudio/image_d3897d17.png',
+    src: '/assets/instructors/elena-medvedeva.webp',
     alt: 'Елена Медведева — преподаватель кундалини-йоги, хатха-йоги и йога-нидры центра практик Мастерская',
+    width: 960,
+    height: 894,
     objectPosition: '48% 10%',
   },
 } as const satisfies Record<string, MediaAsset>;
@@ -97,24 +132,30 @@ export const STUDIO_INFO = {
   altPhoneHref: 'tel:+79185340311',
   email: 'aisaev20@mail.ru',
   emailHref: 'mailto:aisaev20@mail.ru',
-  bookingNote: 'Предварительная запись обязательна',
+  bookingNote: 'Запись и подбор практики — через администратора в Telegram',
   mapUrl:
     'https://yandex.ru/maps/?text=%D0%A0%D0%BE%D1%81%D1%82%D0%BE%D0%B2-%D0%BD%D0%B0-%D0%94%D0%BE%D0%BD%D1%83%2C%20%D1%83%D0%BB.%20%D0%A4%D1%83%D1%80%D0%BC%D0%B0%D0%BD%D0%BE%D0%B2%D1%81%D0%BA%D0%B0%D1%8F%2C%2079%2F41',
   schedulePeriod: 'Постоянное расписание',
-};
+  telegramSalesUrl: 'https://t.me/masterskayayogi',
+  telegramSalesHandle: '@masterskayayogi',
+  telegramChannelUrl: 'https://t.me/yoga_rostov_mst',
+  telegramChannelHandle: '@yoga_rostov_mst',
+  telegramSupportUrl: 'https://t.me/danavrata_deva',
+  telegramSupportHandle: '@danavrata_deva',
+} as const;
 
 export const PAGE_INTRO = {
   eyebrow: 'МАСТЕРА · РАСПИСАНИЕ · ЕДИНЫЙ АБОНЕМЕНТ',
-  headlinePrefix: 'Три мастера,',
+  headlinePrefix: 'Мастера,',
   headlineItalic: 'одно',
   headlineSuffix: 'пространство практики',
-  lead: 'В «Мастерской» действует единый абонемент на групповые занятия Александра, Владимира и Елены — можно сочетать хатха-йогу, медитацию и кундалини-йогу каждый день недели. Начать удобно с 2 пробных занятий за 1 000 ₽.',
+  lead: `Единый абонемент открывает групповые занятия мастеров «Мастерской» — хатха-йогу, медитацию, нидру и кундалини-йогу в одном камерном зале. Начать удобно с ${PRICING.trialClasses} пробных занятий за ${formatRub(PRICING.trialPrice)}.`,
 };
 
 export const CORE_INSTRUCTORS: CoreInstructor[] = [
   {
     id: 'alexander-isaev',
-    number: '01',
+    aliases: ['isaev', 'alexander'],
     firstName: 'Александр',
     name: 'Александр Исаев',
     dativeName: 'Александру',
@@ -131,14 +172,15 @@ export const CORE_INSTRUCTORS: CoreInstructor[] = [
     extraNote:
       'Пт 18:30–20:00 «Чай с психологом», индивидуальные консультации «Древо жизни», холотропное дыхание, авторские йога-туры.',
     links: [
-      { label: '8 918 534 03 11', href: 'tel:+79185340311', kind: 'phone' },
-      { label: 'aisaev20@mail.ru', href: 'mailto:aisaev20@mail.ru', kind: 'email' },
+      { label: 'Telegram @isaev_psy', href: 'https://t.me/isaev_psy', kind: 'telegram' },
+      { label: STUDIO_INFO.altPhoneDisplay, href: STUDIO_INFO.altPhoneHref, kind: 'phone' },
+      { label: STUDIO_INFO.email, href: STUDIO_INFO.emailHref, kind: 'email' },
     ],
     mediaKey: 'alexanderIsaev',
   },
   {
     id: 'vladimir-dogadaylo',
-    number: '02',
+    aliases: ['dogadaylo', 'vladimir'],
     firstName: 'Владимир',
     name: 'Владимир Догадайло',
     dativeName: 'Владимиру',
@@ -154,6 +196,7 @@ export const CORE_INSTRUCTORS: CoreInstructor[] = [
       'Сильное и живое тело · ясность внимания · эмоциональное равновесие · тихая дисциплина без давления.',
     passSlotsSummary: 'Вт, Чт, Сб 18:30–20:00 (Хатха-йога для начинающих).',
     links: [
+      { label: 'Telegram @svobodaveli', href: 'https://t.me/svobodaveli', kind: 'telegram' },
       {
         label: 'Профиль на OUM.RU',
         href: 'https://www.oum.ru/regions/teachers/vladimir-dogadaylo/',
@@ -164,7 +207,7 @@ export const CORE_INSTRUCTORS: CoreInstructor[] = [
   },
   {
     id: 'elena-medvedeva',
-    number: '03',
+    aliases: ['medvedeva', 'elena'],
     firstName: 'Елена',
     name: 'Елена Медведева',
     dativeName: 'Елене',
@@ -182,14 +225,12 @@ export const CORE_INSTRUCTORS: CoreInstructor[] = [
     extraNote:
       'Индивидуальные сессии энерготерапии (Целительные Лучи), гипнотерапии и регрессии.',
     links: [
-      { label: '+7 (938) 100-57-57', href: 'tel:+79381005757', kind: 'phone' },
       {
         label: 'Группа в Telegram',
         href: 'https://t.me/kundalini_rnd',
         kind: 'telegram',
       },
     ],
-    telegramDirectUrl: 'https://t.me/kundalini_rnd',
     mediaKey: 'elenaMedvedeva',
   },
 ];
@@ -638,44 +679,54 @@ export const WEEKLY_SCHEDULE: ScheduleSlot[] = [
 export const PASS_OPTIONS: PassOption[] = [
   {
     id: 'trial-2',
-    title: '2 пробных занятия',
-    subtitle: 'Для новых гостей · действует 14 дней с покупки',
-    priceLabel: '1 000 ₽',
-    perClassLabel: '500 ₽ / занятие',
+    title: `${PRICING.trialClasses} пробных занятия`,
+    subtitle: `Для новых гостей · действует ${PRICING.trialValidDays} дней с покупки`,
+    price: PRICING.trialPrice,
+    classesCount: PRICING.trialClasses,
+    priceLabel: formatRub(PRICING.trialPrice),
+    perClassLabel: `${formatRub(Math.round(PRICING.trialPrice / PRICING.trialClasses))} / занятие`,
     highlighted: true,
-    ctaLabel: 'Попробовать 2 занятия за 1 000 ₽',
+    ctaLabel: `Попробовать ${PRICING.trialClasses} занятия за ${formatRub(PRICING.trialPrice)}`,
   },
   {
     id: 'single-1',
     title: 'Разовое занятие',
     subtitle: 'Любая групповая практика по единому абонементу',
-    priceLabel: '900 ₽',
-    perClassLabel: '900 ₽ / занятие',
-    ctaLabel: 'Записаться',
+    price: PRICING.singleClass,
+    classesCount: 1,
+    priceLabel: formatRub(PRICING.singleClass),
+    perClassLabel: `${formatRub(PRICING.singleClass)} / занятие`,
+    ctaLabel: 'Записаться в Telegram',
   },
   {
     id: 'pack-4',
-    title: '4 занятия в месяц',
-    subtitle: 'Спокойный ритм — раз в неделю у любого из трёх мастеров',
-    priceLabel: '2 700 ₽',
-    perClassLabel: '675 ₽ / занятие',
-    ctaLabel: 'Оформить абонемент',
+    title: `${PRICING.pack4.classes} занятия в месяц`,
+    subtitle: 'Спокойный ритм — раз в неделю у любого мастера абонемента',
+    price: PRICING.pack4.price,
+    classesCount: PRICING.pack4.classes,
+    priceLabel: formatRub(PRICING.pack4.price),
+    perClassLabel: `${formatRub(Math.round(PRICING.pack4.price / PRICING.pack4.classes))} / занятие`,
+    ctaLabel: 'Оформить в Telegram',
   },
   {
     id: 'pack-8',
-    title: '8 занятий в месяц',
+    title: `${PRICING.pack8.classes} занятий в месяц`,
     subtitle: 'Регулярная практика дважды в неделю · хатха, нидра, кундалини',
-    priceLabel: '4 800 ₽',
-    perClassLabel: '600 ₽ / занятие',
-    ctaLabel: 'Оформить абонемент',
+    price: PRICING.pack8.price,
+    classesCount: PRICING.pack8.classes,
+    priceLabel: formatRub(PRICING.pack8.price),
+    perClassLabel: `${formatRub(Math.round(PRICING.pack8.price / PRICING.pack8.classes))} / занятие`,
+    ctaLabel: 'Оформить в Telegram',
   },
   {
     id: 'pack-12',
-    title: '12 занятий в месяц',
+    title: `${PRICING.pack12.classes} занятий в месяц`,
     subtitle: 'Глубокое погружение трижды в неделю по лучшей стоимости',
-    priceLabel: '6 000 ₽',
-    perClassLabel: '500 ₽ / занятие',
-    ctaLabel: 'Оформить абонемент',
+    price: PRICING.pack12.price,
+    classesCount: PRICING.pack12.classes,
+    priceLabel: formatRub(PRICING.pack12.price),
+    perClassLabel: `${formatRub(Math.round(PRICING.pack12.price / PRICING.pack12.classes))} / занятие`,
+    ctaLabel: 'Оформить в Telegram',
   },
 ];
 
@@ -698,7 +749,7 @@ export const PASS_TERMS: Array<{ index: string; title: string; text: string }> =
   {
     index: '04',
     title: 'Предварительная запись',
-    text: 'Зал камерный, поэтому просим записываться заранее онлайн или по телефону администратора 8 (938) 100-57-57.',
+    text: `Зал камерный, поэтому записываем заранее через Telegram ${STUDIO_INFO.telegramSalesHandle} или по телефону администратора ${STUDIO_INFO.adminPhoneDisplay}.`,
   },
 ];
 
@@ -706,8 +757,7 @@ export const FAQ_ITEMS: FaqItem[] = [
   {
     id: 'first-class',
     question: 'На какую йогу прийти первый раз и как выбрать преподавателя?',
-    answer:
-      'Для мягкого и понятного старта подойдёт «Хатха-йога для начинающих» у Владимира Догадайло или утренние/вечерние классы «Хатха-йога + Медитация» у Александра Исаева — оба преподавателя подробно объясняют отстройку и дают варианты для разного уровня. Если хочется сделать акцент на дыхании, снятии эмоционального напряжения и работе с энергией — попробуйте «Кундалини-йогу» у Елены Медведевой. Пробный абонемент на 2 занятия за 1 000 ₽ как раз позволяет познакомиться с разными мастерами.',
+    answer: `Для мягкого и понятного старта подойдёт «Хатха-йога для начинающих» у Владимира Догадайло или утренние/вечерние классы «Хатха-йога + Медитация» у Александра Исаева — оба преподавателя подробно объясняют отстройку и дают варианты для разного уровня. Если хочется сделать акцент на дыхании, снятии эмоционального напряжения и работе с энергией — попробуйте «Кундалини-йогу» у Елены Медведевой. Пробный абонемент на ${PRICING.trialClasses} занятия за ${formatRub(PRICING.trialPrice)} как раз позволяет познакомиться с разными мастерами.`,
   },
   {
     id: 'what-to-bring',
@@ -726,6 +776,59 @@ export const FAQ_ITEMS: FaqItem[] = [
     question: 'Какие есть противопоказания и когда лучше перенести занятие?',
     answer:
       'Занятие стоит перенести при повышенной температуре, острой фазе простуды или вирусной инфекции, обострении хронических воспалений, резких болях в спине или суставах, а также в первые недели после операций и свежих травм. При гипертонии, грыжах позвоночника или беременности обязательно предупредите мастера заранее — часть практик требует бережной адаптации или специализированного класса.',
+  },
+];
+
+export const DEMAND_SURVEY_QUESTIONS: DemandSurveyQuestion[] = [
+  {
+    id: 'practices',
+    stepNumber: '01',
+    title: 'Какие конкретные практики вас интересуют?',
+    hint: 'Можно выбрать несколько вариантов и добавить свой',
+    customPlaceholder: 'Например: пранаяма, гвоздестояние, звуковая ванна',
+    options: [
+      { id: 'hatha-beginner', label: 'Хатха-йога для начинающих' },
+      { id: 'hatha-meditation', label: 'Хатха-йога + медитация' },
+      { id: 'yoga-nidra', label: 'Йога-нидра и глубокое расслабление' },
+      { id: 'kundalini', label: 'Кундалини-йога и дыхание' },
+      { id: 'meditation', label: 'Медитация и практики внимания' },
+      { id: 'back-mobility', label: 'Мягкая йога для спины и суставов' },
+      { id: 'singing-bowls', label: 'Практики под поющие чаши / антистресс' },
+      { id: 'individual', label: 'Индивидуальные занятия и консультации' },
+    ],
+  },
+  {
+    id: 'goals',
+    stepNumber: '02',
+    title: 'Что вы хотите получить от занятий?',
+    hint: 'Отметьте главные задачи, с которыми приходите в зал',
+    customPlaceholder: 'Например: восстановиться после перегруза, улучшить осанку...',
+    options: [
+      { id: 'stress-sleep', label: 'Снять стресс, тревожность и выровнять сон' },
+      { id: 'back-strength', label: 'Укрепить спину, гибкость и силу тела' },
+      { id: 'breath-calm', label: 'Освоить дыхание и научиться замедляться' },
+      { id: 'gentle-start', label: 'Мягко войти в йогу с нуля без травм' },
+      { id: 'energy-balance', label: 'Восстановить энергию и внутреннюю опору' },
+      { id: 'regular-rhythm', label: 'Выстроить устойчивый регулярный ритм' },
+      { id: 'deep-practice', label: 'Углубить личную практику и медитацию' },
+    ],
+  },
+  {
+    id: 'conditions',
+    stepNumber: '03',
+    title: 'Какие условия посещения для вас важны?',
+    hint: 'Поможет нам развивать расписание и форматы абонементов',
+    customPlaceholder: 'Например: парковка рядом, дневная мини-группа, абонемент на 6 занятий...',
+    options: [
+      { id: 'early-morning', label: 'Раннее утро (07:00–09:00)' },
+      { id: 'daytime', label: 'Дневные слоты (10:00–16:00)' },
+      { id: 'evening', label: 'Вечер после работы (18:30–22:00)' },
+      { id: 'weekend', label: 'Выходные дни (Сб–Вс)' },
+      { id: 'small-group', label: 'Камерная группа и внимание мастера' },
+      { id: 'unified-pass', label: 'Единый абонемент на разных мастеров' },
+      { id: 'trial-entry', label: `Пробный вход (${PRICING.trialClasses} занятия за ${formatRub(PRICING.trialPrice)})` },
+      { id: 'pass-freeze', label: 'Возможность заморозки абонемента' },
+    ],
   },
 ];
 

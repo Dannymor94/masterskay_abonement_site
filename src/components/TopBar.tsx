@@ -29,6 +29,12 @@ export function TopBar({
       id="top"
       className="sticky top-0 z-40 border-b border-[var(--border-hairline)] bg-[var(--bg-primary)] transition-colors duration-500"
     >
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-full focus:bg-[var(--accent-terracotta)] focus:px-4 focus:py-2 focus:text-xs focus:font-medium focus:text-[#FFFFFF]"
+      >
+        Перейти к основному содержанию
+      </a>
       <div className="mx-auto flex h-14 max-w-[1320px] items-center justify-between gap-2 px-4 sm:h-[74px] sm:gap-4 sm:px-6 lg:px-12">
         {/* Wordmark + subtle city/hours meta */}
         <div className="flex min-w-0 items-baseline gap-3 sm:gap-4">

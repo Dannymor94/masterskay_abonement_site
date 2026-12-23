@@ -24,11 +24,11 @@ export function PassesSection({ onSelectPass }: PassesSectionProps) {
     <section
       id="passes"
       aria-labelledby="passes-heading"
-      className="scroll-mt-28 border-b border-[var(--border-hairline)] py-12 sm:py-16 md:scroll-mt-24 lg:py-20"
+      className="scroll-mt-28 border-b border-[var(--border-hairline)] py-10 sm:py-13 md:scroll-mt-24 lg:py-16"
     >
       <div className="mx-auto max-w-[1320px] px-5 sm:px-8 lg:px-12">
         {/* Section Heading */}
-        <div className="grid grid-cols-1 items-end gap-5 pb-8 lg:grid-cols-12 lg:gap-10">
+        <div className="grid grid-cols-1 items-end gap-4 pb-6 lg:grid-cols-12 lg:gap-10">
           <div className="lg:col-span-7">
             <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-[var(--accent-terracotta)] dark:text-[var(--accent-amber)]">
               ЕДИНЫЙ АБОНЕМЕНТ · ПРАВИЛА · ВОПРОСЫ
@@ -136,7 +136,7 @@ export function PassesSection({ onSelectPass }: PassesSectionProps) {
         </div>
 
         {/* Concise Studio Pass Rules */}
-        <div className="mt-12 grid grid-cols-1 gap-6 border-b border-[var(--border-hairline)] pb-12 sm:grid-cols-2 lg:grid-cols-4 lg:gap-8">
+        <div className="mt-9 grid grid-cols-1 gap-5 border-b border-[var(--border-hairline)] pb-9 sm:grid-cols-2 lg:grid-cols-4 lg:gap-8">
           {PASS_TERMS.map((term) => (
             <div
               key={term.index}
@@ -162,7 +162,7 @@ export function PassesSection({ onSelectPass }: PassesSectionProps) {
         </div>
 
         {/* 4-Item Clean Editorial FAQ Accordion */}
-        <div className="mt-12 grid grid-cols-1 gap-8 lg:grid-cols-12 lg:gap-10">
+        <div className="mt-9 grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-10">
           <div className="lg:col-span-4">
             <p className="text-[11px] uppercase tracking-[0.16em] text-[var(--text-muted)]">
               Перед первым визитом
@@ -171,8 +171,8 @@ export function PassesSection({ onSelectPass }: PassesSectionProps) {
               Частые вопросы
             </h3>
             <p className="mt-3 text-sm leading-relaxed text-[var(--text-secondary)]">
-              Если останутся сомнения, напишите нам через любую кнопку записи — спокойно
-              подскажем подходящий класс.
+              Если останутся сомнения, напишите нам в Telegram через любую кнопку записи —
+              спокойно подскажем подходящий класс.
             </p>
           </div>
 
