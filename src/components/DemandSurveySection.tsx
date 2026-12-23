@@ -207,7 +207,7 @@ export function DemandSurveySection({ activeInstructorId }: DemandSurveySectionP
                   <button
                     key={q.id}
                     type="button"
-                    disabled={Boolean(submitResult)}
+                    disabled={Boolean(submitResult) || isSubmitting}
                     onClick={() => setStepIndex(idx)}
                     data-testid={`survey-step-tab-${idx + 1}`}
                     className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-full border px-3 text-[11px] tracking-[0.08em] transition-colors ${
@@ -412,7 +412,7 @@ export function DemandSurveySection({ activeInstructorId }: DemandSurveySectionP
                       </span>
                       <div>
                         <h3 className="font-editorial text-[26px] leading-tight font-light text-[var(--text-primary)]">
-                          Спасибо! Ответы сохранены в лист «Исследование спроса»
+                          Спасибо! Ваши ответы сохранены
                         </h3>
                         <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
                           ID ответа:{' '}
@@ -424,7 +424,7 @@ export function DemandSurveySection({ activeInstructorId }: DemandSurveySectionP
                             ? ' (повторная запись не создавалась).'
                             : '.'}{' '}
                           Если хотите сразу подобрать занятие — отправьте подборку администратору в
-                          Telegram.
+                          Telegram (в этом случае администратор увидит ваш профиль).
                         </p>
                       </div>
                     </div>
@@ -436,16 +436,16 @@ export function DemandSurveySection({ activeInstructorId }: DemandSurveySectionP
                       <div>
                         <h3 className="font-editorial text-[26px] leading-tight font-light text-[var(--text-primary)]">
                           {submitResult.status === 'unconfigured'
-                            ? 'Веб-приложение Google Apps Script ещё не подключено'
+                            ? 'Опрос временно недоступен'
                             : 'Не удалось подтвердить сохранение в таблицу'}
                         </h3>
                         <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
                           {submitResult.status === 'unconfigured'
-                            ? submitResult.reason
+                            ? 'Сохранение пока недоступно.'
                             : submitResult.message}{' '}
-                          Мы подтверждаем сохранение только при фактическом ответе сервера. Ваши
+                          Ваши
                           ответы готовы ниже — их можно отправить администратору{' '}
-                          {STUDIO_INFO.telegramSalesHandle} или скопировать.
+                          {STUDIO_INFO.telegramSalesHandle} или скопировать. При отправке в Telegram администратор увидит ваш профиль.
                         </p>
                       </div>
                     </div>

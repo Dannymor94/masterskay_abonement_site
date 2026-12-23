@@ -68,7 +68,7 @@ export const EMPTY_DEMAND_SURVEY_DRAFT: DemandSurveyDraft = {
 
 export function generateSurveyResponseId(now: Date = new Date()): string {
   const ts = now.getTime().toString(36);
-  const rand = Math.random().toString(36).slice(2, 8);
+  const rand = globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2, 12);
   return `mst-${ts}-${rand}`;
 }
 
@@ -268,8 +268,11 @@ export async function submitDemandSurveyToSheets(
     };
   }
 
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
   try {
     const response = await fetchImpl(endpointUrl, {
+      signal: controller.signal,
       method: 'POST',
       redirect: 'follow',
       headers: {
@@ -322,9 +325,11 @@ export async function submitDemandSurveyToSheets(
   } catch {
     return {
       status: 'error',
-      code: 'NETWORK_ERROR',
+      code: controller.signal.aborted ? 'TIMEOUT' : 'NETWORK_ERROR',
       message:
-        'Не удалось связаться с Google Apps Script (проверьте сеть или настройки доступа «Все» при публикации /exec). Ответы не потеряны — их можно отправить в Telegram.',
+        'Не удалось подтвердить сохранение. Повторите отправку или передайте ответы администратору в Telegram.',
     };
+  } finally {
+    clearTimeout(timer);
   }
 }
