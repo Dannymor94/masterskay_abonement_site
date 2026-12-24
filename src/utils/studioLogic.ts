@@ -105,6 +105,61 @@ export function filterScheduleSlots(
   });
 }
 
+export const DAY_KEYS_ORDER: readonly DayKey[] = [
+  'mon',
+  'tue',
+  'wed',
+  'thu',
+  'fri',
+  'sat',
+  'sun',
+];
+
+export function getDayKeyFromDate(date: Date = new Date()): DayKey {
+  const jsDay = date.getDay(); // 0 = Sun, 1 = Mon, ...
+  return DAY_KEYS_ORDER[jsDay === 0 ? 6 : jsDay - 1] ?? 'mon';
+}
+
+export interface DaySlotGroup {
+  key: DayKey;
+  label: string;
+  slots: ScheduleSlot[];
+  isToday?: boolean;
+  isTomorrow?: boolean;
+}
+
+/**
+ * Selects the nearest upcoming active schedule days starting from `now`,
+ * preserving chronological upcoming order (today first, wrapping around week end).
+ */
+export function getUpcomingDayGroups(
+  allGroups: readonly DaySlotGroup[],
+  maxDays = 2,
+  now: Date = new Date()
+): DaySlotGroup[] {
+  if (allGroups.length === 0) return [];
+  const todayKey = getDayKeyFromDate(now);
+  const todayIdx = DAY_KEYS_ORDER.indexOf(todayKey);
+  const tomorrowKey = DAY_KEYS_ORDER[(todayIdx + 1) % 7];
+
+  const byKey = new Map(allGroups.map((g) => [g.key, g]));
+  const ordered: DaySlotGroup[] = [];
+
+  for (let offset = 0; offset < 7 && ordered.length < maxDays; offset++) {
+    const key = DAY_KEYS_ORDER[(todayIdx + offset) % 7];
+    const group = byKey.get(key);
+    if (group && group.slots.length > 0) {
+      ordered.push({
+        ...group,
+        isToday: key === todayKey,
+        isTomorrow: key === tomorrowKey,
+      });
+    }
+  }
+
+  return ordered;
+}
+
 /**
  * Resolves personal instructor card deep link from query (?master=...),
  * hash (#master/...), or pathname (/master/...).

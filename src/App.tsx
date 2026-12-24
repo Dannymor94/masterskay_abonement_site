@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   useMotionValue,
   useReducedMotion,
@@ -28,7 +28,7 @@ import { PageIntro } from './components/PageIntro';
 import { PassesSection } from './components/PassesSection';
 import { ScheduleSection } from './components/ScheduleSection';
 import { StudioFooter } from './components/StudioFooter';
-import { TopBar } from './components/TopBar';
+import { TopBar, type NavSectionId } from './components/TopBar';
 
 const THEME_STORAGE_KEY = 'masterskaya_rostov_theme_v1';
 
@@ -45,6 +45,13 @@ function getInitialInstructorIndex(): number {
 export default function App() {
   const prefersReducedMotion = useReducedMotion();
 
+  // Capture original landing URL once so clicking instructors never spoofs deep-link attribution
+  const landingUrlRef = useRef({
+    search: typeof window !== 'undefined' ? window.location.search : '',
+    hash: typeof window !== 'undefined' ? window.location.hash : '',
+    pathname: typeof window !== 'undefined' ? window.location.pathname : '',
+  });
+
   const [isEvening, setIsEvening] = useState<boolean>(() => {
     try {
       return localStorage.getItem(THEME_STORAGE_KEY) === 'evening';
@@ -53,12 +60,14 @@ export default function App() {
     }
   });
 
-  const [activeSection, setActiveSection] = useState<
-    'instructors' | 'schedule' | 'passes'
-  >('instructors');
+  const [lightWaveKey, setLightWaveKey] = useState<number>(0);
+
+  const [activeSection, setActiveSection] = useState<NavSectionId | null>('instructors');
   const [activeInstructorIndex, setActiveInstructorIndex] = useState<number>(
     getInitialInstructorIndex
   );
+  // Tracks ONLY explicit visitor instructor switches (null on direct load so default master is never falsely attributed)
+  const [userSelectedMasterId, setUserSelectedMasterId] = useState<string | null>(null);
 
   const [scheduleFilters, setScheduleFilters] = useState<ScheduleFilterState>(
     DEFAULT_SCHEDULE_FILTERS
@@ -89,15 +98,22 @@ export default function App() {
     }
   }, [isEvening]);
 
-  // Keep personal instructor deep link (?master=<id>) in sync and survive browser back/forward
+  const handleToggleLightMode = () => {
+    setIsEvening((prev) => !prev);
+    setLightWaveKey((prev) => prev + 1);
+  };
+
+  // Explicit visitor selection of an instructor (updates personal deep link & marks explicit selection)
   const handleSelectInstructorIndex = (nextIndex: number) => {
+    if (CORE_INSTRUCTORS.length === 0) return;
     const bounded =
       nextIndex >= 0 && nextIndex < CORE_INSTRUCTORS.length ? nextIndex : 0;
     setActiveInstructorIndex(bounded);
 
-    if (typeof window !== 'undefined') {
-      const instructor = CORE_INSTRUCTORS[bounded];
-      if (instructor) {
+    const instructor = CORE_INSTRUCTORS[bounded];
+    if (instructor) {
+      setUserSelectedMasterId(instructor.id);
+      if (typeof window !== 'undefined') {
         try {
           const url = new URL(window.location.href);
           url.searchParams.set('master', instructor.id);
@@ -124,51 +140,56 @@ export default function App() {
     return () => window.removeEventListener('popstate', syncFromLocation);
   }, []);
 
-  // Track active module reliably across tariffs, survey, FAQ, and footer on all viewports
+  // Accurate scroll-spy across Instructors, Schedule, Passes, Survey, and Footer:
+  // «Абонементы» NEVER erroneously lights up when viewing the Demand Survey or Footer.
   useEffect(() => {
-    const ids: Array<'instructors' | 'schedule' | 'passes'> = [
-      'instructors',
-      'schedule',
-      'passes',
-    ];
-
+    const sectionIds: NavSectionId[] = ['instructors', 'schedule', 'passes', 'survey'];
     let rafId: number | null = null;
 
     const updateActiveSection = () => {
       rafId = null;
-      const footerEl = document.getElementById('studio-footer');
-      const passesEl = document.getElementById('passes');
 
       const triggerLine = Math.max(
         window.innerWidth < 768 ? 140 : 120,
-        Math.round(window.innerHeight * 0.42)
+        Math.round(window.innerHeight * 0.36)
       );
 
-      const scrollBottom = window.scrollY + window.innerHeight;
-      const docHeight = document.documentElement.scrollHeight;
-      const footerInView =
-        window.scrollY > 120 &&
-        footerEl !== null &&
-        footerEl.getBoundingClientRect().top <= window.innerHeight - 40;
-      const passesInFocus =
-        passesEl !== null && passesEl.getBoundingClientRect().top <= triggerLine;
+      const footerEl = document.getElementById('studio-footer');
+      const surveyEl = document.getElementById('survey');
 
-      if (
-        (window.scrollY > 120 && docHeight - scrollBottom <= 160) ||
-        footerInView ||
-        passesInFocus
-      ) {
-        setActiveSection('passes');
-        return;
+      if (footerEl) {
+        const footerRect = footerEl.getBoundingClientRect();
+        const surveyBottom = surveyEl ? surveyEl.getBoundingClientRect().bottom : 0;
+        const footerDominates =
+          footerRect.top <= triggerLine ||
+          (surveyEl !== null && surveyBottom <= Math.min(triggerLine, 160));
+        if (window.scrollY > 120 && footerDominates) {
+          setActiveSection(null);
+          return;
+        }
       }
 
-      let current: 'instructors' | 'schedule' | 'passes' = 'instructors';
+      if (surveyEl) {
+        const surveyRect = surveyEl.getBoundingClientRect();
+        const scrollBottom = window.scrollY + window.innerHeight;
+        const docHeight = document.documentElement.scrollHeight;
+        const nearBottomWithSurveyVisible =
+          window.scrollY > 120 &&
+          docHeight - scrollBottom <= 140 &&
+          surveyRect.top < window.innerHeight * 0.72 &&
+          surveyRect.bottom > 120;
 
-      for (const id of ids) {
+        if (surveyRect.top <= triggerLine || nearBottomWithSurveyVisible) {
+          setActiveSection('survey');
+          return;
+        }
+      }
+
+      let current: NavSectionId = 'instructors';
+      for (const id of sectionIds) {
         const el = document.getElementById(id);
         if (!el) continue;
-        const rect = el.getBoundingClientRect();
-        if (rect.top <= triggerLine) {
+        if (el.getBoundingClientRect().top <= triggerLine) {
           current = id;
         }
       }
@@ -196,7 +217,7 @@ export default function App() {
   // Global ← / → keyboard navigation between instructors when drawer is closed
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (drawerOpen) return;
+      if (drawerOpen || CORE_INSTRUCTORS.length <= 1) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -251,7 +272,9 @@ export default function App() {
 
   const handleOpenConsult = () => {
     const activeInstructor =
-      CORE_INSTRUCTORS[activeInstructorIndex] ?? CORE_INSTRUCTORS[0];
+      userSelectedMasterId !== null
+        ? CORE_INSTRUCTORS.find((i) => i.id === userSelectedMasterId)
+        : undefined;
     setBookingTarget({ kind: 'consult', sourceInstructor: activeInstructor });
     setDrawerOpen(true);
   };
@@ -271,9 +294,6 @@ export default function App() {
     }
   };
 
-  const activeInstructorId =
-    CORE_INSTRUCTORS[activeInstructorIndex]?.id ?? CORE_INSTRUCTORS[0]?.id ?? 'unknown';
-
   return (
     <div
       onPointerMove={handlePointerMove}
@@ -287,6 +307,7 @@ export default function App() {
         isEvening={isEvening}
         smoothX={smoothX}
         smoothY={smoothY}
+        lightWaveKey={lightWaveKey}
       />
 
       {/* Desktop Contextual Tactile Cursor */}
@@ -295,9 +316,10 @@ export default function App() {
       {/* Minimal Top Bar */}
       <TopBar
         isEvening={isEvening}
-        onToggleLightMode={() => setIsEvening((prev) => !prev)}
+        onToggleLightMode={handleToggleLightMode}
         activeSection={activeSection}
         onSelectSection={setActiveSection}
+        onTriggerLightWave={() => setLightWaveKey((prev) => prev + 1)}
       />
 
       {/* Connected Modules: Преподаватели · Расписание · Абонементы · Опрос спроса */}
@@ -313,6 +335,7 @@ export default function App() {
           isEvening={isEvening}
           onBookInstructor={handleBookInstructor}
           onShowInstructorSchedule={handleShowInstructorSchedule}
+          onOpenConsult={handleOpenConsult}
         />
 
         <ScheduleSection
@@ -323,7 +346,12 @@ export default function App() {
 
         <PassesSection onSelectPass={handleBookPass} />
 
-        <DemandSurveySection activeInstructorId={activeInstructorId} />
+        <DemandSurveySection
+          selectedMasterId={userSelectedMasterId}
+          landingSearch={landingUrlRef.current.search}
+          landingHash={landingUrlRef.current.hash}
+          landingPathname={landingUrlRef.current.pathname}
+        />
       </main>
 
       {/* Minimal Architectural Footer */}

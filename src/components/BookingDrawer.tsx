@@ -4,6 +4,7 @@ import {
   ArrowUpRight,
   Check,
   Copy,
+  Pencil,
   Phone,
   RotateCcw,
   Send,
@@ -38,7 +39,7 @@ function getTargetSummary(target: TelegramBookingTarget | null) {
       key: `instructor:${target.instructor.id}`,
       eyebrow: 'Запись к преподавателю · Telegram',
       title: target.instructor.name,
-      meta: `${target.instructor.specialtyLine} · единый абонемент / разовое ${formatRub(PRICING.singleClass)}`,
+      meta: `${target.instructor.specialtyLine} · входит в абонемент / разовое ${formatRub(PRICING.singleClass)}`,
       isPassBooking: true,
     };
   }
@@ -105,40 +106,92 @@ async function copyTextWithFallback(text: string): Promise<boolean> {
   }
 }
 
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 export function BookingDrawer({ isOpen, target, onClose }: BookingDrawerProps) {
   const prefersReducedMotion = useReducedMotion();
   const [messageText, setMessageText] = useState('');
+  const [isEditingMessage, setIsEditingMessage] = useState(false);
   const [copied, setCopied] = useState(false);
 
+  const panelRef = useRef<HTMLDivElement>(null);
   const primaryActionRef = useRef<HTMLAnchorElement>(null);
+  const previouslyFocusedRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   const summary = getTargetSummary(target);
   const defaultMessage = target ? buildBookingTelegramMessage(target) : '';
 
+  // Initialize draft & capture opener element for accessible focus restoration
   useEffect(() => {
     if (!isOpen || !target) return;
+
+    previouslyFocusedRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
     setMessageText(defaultMessage);
+    setIsEditingMessage(false);
     setCopied(false);
 
     const timer = window.setTimeout(() => {
       primaryActionRef.current?.focus();
-    }, 140);
-    return () => window.clearTimeout(timer);
+    }, 100);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
   }, [isOpen, summary.key, defaultMessage, target]);
 
+  // Lock body scroll, trap Tab focus inside dialog, close on Escape, restore focus on close
   useEffect(() => {
     if (!isOpen) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onCloseRef.current();
+        return;
+      }
+
+      if (e.key === 'Tab' && panelRef.current) {
+        const focusables = Array.from(
+          panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+        ).filter((el) => el.offsetParent !== null);
+
+        if (focusables.length === 0) return;
+
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const active = document.activeElement;
+
+        if (e.shiftKey) {
+          if (active === first || !panelRef.current.contains(active)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (active === last || !panelRef.current.contains(active)) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     };
+
     window.addEventListener('keydown', handleKeyDown);
     return () => {
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', handleKeyDown);
+      if (
+        previouslyFocusedRef.current &&
+        typeof previouslyFocusedRef.current.focus === 'function'
+      ) {
+        previouslyFocusedRef.current.focus();
+      }
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   const effectiveMessage = messageText.trim() || defaultMessage;
   const telegramHref = buildTelegramSalesUrl(
@@ -171,28 +224,29 @@ export function BookingDrawer({ isOpen, target, onClose }: BookingDrawerProps) {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.25 }}
+            transition={{ duration: 0.24 }}
             onClick={onClose}
-            className="fixed inset-0 bg-[#1B1714]/60"
+            className="fixed inset-0 bg-[#13100E]/65"
           />
 
           {/* Slide-over panel */}
           <motion.div
+            ref={panelRef}
             initial={prefersReducedMotion ? { opacity: 0 } : { x: '100%' }}
             animate={prefersReducedMotion ? { opacity: 1 } : { x: 0 }}
             exit={prefersReducedMotion ? { opacity: 0 } : { x: '100%' }}
-            transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
-            className="relative z-10 flex h-full w-full max-w-[460px] flex-col overflow-y-auto border-l border-[var(--border-hairline)] bg-[var(--bg-primary)] px-5 py-6 text-[var(--text-primary)] shadow-2xl sm:px-8 sm:py-8"
+            transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
+            className="relative z-10 flex h-full w-full max-w-[440px] flex-col overflow-y-auto border-l border-[var(--border-hairline)] bg-[var(--bg-primary)] px-5 py-6 text-[var(--text-primary)] shadow-2xl sm:px-7 sm:py-7"
           >
             {/* Header */}
-            <div className="flex items-start justify-between gap-4 border-b border-[var(--border-hairline)] pb-4 sm:pb-5">
+            <div className="flex items-start justify-between gap-4 border-b border-[var(--border-hairline)] pb-4">
               <div>
                 <p className="text-[11px] font-medium uppercase tracking-[0.15em] text-[var(--accent-terracotta)] dark:text-[var(--accent-amber)]">
                   {summary.eyebrow}
                 </p>
                 <h2
                   id="booking-drawer-title"
-                  className="mt-1.5 font-editorial text-[28px] leading-[1.04] font-light text-[var(--text-primary)] sm:text-[32px]"
+                  className="mt-1.5 font-editorial text-[26px] leading-[1.04] font-light text-[var(--text-primary)] sm:text-[30px]"
                 >
                   {summary.title}
                 </h2>
@@ -209,30 +263,74 @@ export function BookingDrawer({ isOpen, target, onClose }: BookingDrawerProps) {
               </button>
             </div>
 
-            {/* Context Summary Strip */}
-            <div
-              className={`mt-5 border-l-2 bg-[var(--bg-secondary)]/65 px-4 py-3 text-xs leading-relaxed ${
-                summary.isPassBooking
-                  ? 'border-[var(--accent-terracotta)] text-[var(--text-secondary)]'
-                  : 'border-[var(--border-hairline-strong)] text-[var(--text-secondary)]'
-              }`}
-            >
+            {/* Compact Context Strip */}
+            <div className="mt-4 border-l-2 border-[var(--accent-terracotta)] bg-[var(--bg-secondary)]/65 px-3.5 py-2.5 text-xs leading-relaxed dark:border-[var(--accent-amber)]">
               <p className="font-medium text-[var(--text-primary)]">{summary.meta}</p>
-              <p className="mt-1.5 text-[var(--text-muted)]">
-                {summary.isPassBooking
-                  ? `Запись ведётся напрямую в Telegram администратора ${STUDIO_INFO.telegramSalesHandle} — мы уже подготовили сообщение с вашим выбором.`
-                  : `Эта практика не входит в единый абонемент. Администратор ${STUDIO_INFO.telegramSalesHandle} подскажет актуальную стоимость и свяжет с преподавателем.`}
-              </p>
+              {!summary.isPassBooking && (
+                <p className="mt-1 text-[var(--text-muted)]">
+                  Практика вне единого абонемента — администратор {STUDIO_INFO.telegramSalesHandle}{' '}
+                  подскажет стоимость и свяжет с преподавателем.
+                </p>
+              )}
             </div>
 
-            {/* Editable Prefilled Telegram Message */}
+            {/* PRIMARY ACTION IMMEDIATELY ACCESSIBLE (Zero friction!) */}
+            <div className="mt-5 space-y-2.5">
+              <a
+                ref={primaryActionRef}
+                href={telegramHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="booking-telegram-link"
+                data-cursor="Telegram"
+                className="inline-flex min-h-[50px] w-full items-center justify-center gap-2.5 rounded-full bg-[var(--accent-terracotta)] px-6 py-3 text-sm font-medium text-[#FFFFFF] transition-colors hover:bg-[#b24d28] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-terracotta)]"
+              >
+                <Send size={15} aria-hidden="true" />
+                <span>Открыть чат в Telegram</span>
+                <ArrowUpRight size={15} aria-hidden="true" />
+              </a>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleCopy}
+                  data-testid="booking-copy-message"
+                  className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-2 rounded-full border border-[var(--border-hairline-strong)] bg-transparent px-4 py-2 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent-terracotta)] hover:text-[var(--accent-terracotta)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-terracotta)] dark:hover:border-[var(--accent-amber)] dark:hover:text-[var(--accent-amber)]"
+                >
+                  {copied ? (
+                    <>
+                      <Check size={14} aria-hidden="true" />
+                      <span>Скопировано</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy size={14} aria-hidden="true" />
+                      <span>Скопировать текст</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setIsEditingMessage((prev) => !prev)}
+                  aria-expanded={isEditingMessage}
+                  data-testid="booking-toggle-edit"
+                  className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-full border border-[var(--border-hairline-strong)] px-3.5 py-2 text-xs text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-terracotta)] hover:text-[var(--text-primary)]"
+                >
+                  <Pencil size={12} aria-hidden="true" />
+                  <span>{isEditingMessage ? 'Готово' : 'Изменить'}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Secondary: Compact Prefilled Message Preview / Optional Inline Editor */}
             <div className="mt-5 flex flex-1 flex-col">
               <div className="flex items-center justify-between gap-2">
                 <label
                   htmlFor="telegram-prefill-message"
-                  className="block text-[11px] uppercase tracking-[0.13em] text-[var(--text-muted)]"
+                  className="text-[11px] uppercase tracking-[0.12em] text-[var(--text-muted)]"
                 >
-                  Текст сообщения для Telegram
+                  Подготовленный черновик для {STUDIO_INFO.telegramSalesHandle}
                 </label>
                 {isModified && (
                   <button
@@ -241,70 +339,37 @@ export function BookingDrawer({ isOpen, target, onClose }: BookingDrawerProps) {
                     className="inline-flex items-center gap-1 text-[11px] text-[var(--accent-terracotta)] transition-opacity hover:opacity-80 dark:text-[var(--accent-amber)]"
                   >
                     <RotateCcw size={11} aria-hidden="true" />
-                    <span>Сбросить шаблон</span>
+                    <span>Сбросить</span>
                   </button>
                 )}
               </div>
 
-              <textarea
-                id="telegram-prefill-message"
-                rows={5}
-                value={messageText}
-                onChange={(e) => setMessageText(e.target.value)}
-                data-testid="booking-telegram-message"
-                className="mt-2 w-full resize-y border border-[var(--border-hairline-strong)] bg-[var(--bg-elevated)]/75 p-3.5 text-sm leading-relaxed text-[var(--text-primary)] focus:border-[var(--accent-terracotta)] focus:outline-none"
-              />
-
-              <p className="mt-2.5 text-[11px] leading-relaxed text-[var(--text-muted)]">
-                При переходе в Telegram сообщение подставится в поле ввода автоматически. Если
-                приложение не подставило текст — нажмите кнопку копирования ниже и вставьте его
-                в чат с {STUDIO_INFO.telegramSalesHandle}.
-              </p>
-
-              {/* Direct Telegram & Copy Actions */}
-              <div className="mt-6 space-y-3">
-                <a
-                  ref={primaryActionRef}
-                  href={telegramHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  data-testid="booking-telegram-link"
-                  data-cursor="Telegram"
-                  className="inline-flex min-h-[48px] w-full items-center justify-center gap-2.5 rounded-full bg-[var(--accent-terracotta)] px-6 py-3 text-sm font-medium text-[#FFFFFF] transition-colors hover:bg-[#b24d28] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-terracotta)]"
+              {isEditingMessage ? (
+                <textarea
+                  id="telegram-prefill-message"
+                  rows={4}
+                  value={messageText}
+                  onChange={(e) => setMessageText(e.target.value)}
+                  data-testid="booking-telegram-message"
+                  className="mt-2 w-full resize-y border border-[var(--border-hairline-strong)] bg-[var(--bg-elevated)] p-3 text-xs leading-relaxed text-[var(--text-primary)] focus:border-[var(--accent-terracotta)] focus:outline-none sm:text-sm"
+                />
+              ) : (
+                <p
+                  data-testid="booking-telegram-preview"
+                  className="mt-2 whitespace-pre-line border border-[var(--border-hairline)] bg-[var(--bg-elevated)]/70 p-3 text-xs leading-relaxed text-[var(--text-secondary)]"
                 >
-                  <Send size={15} aria-hidden="true" />
-                  <span>Открыть чат в Telegram</span>
-                  <ArrowUpRight size={15} aria-hidden="true" />
-                </a>
+                  {effectiveMessage}
+                </p>
+              )}
 
-                <button
-                  type="button"
-                  onClick={handleCopy}
-                  data-testid="booking-copy-message"
-                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full border border-[var(--border-hairline-strong)] bg-transparent px-5 py-2.5 text-xs font-medium uppercase tracking-[0.1em] text-[var(--text-primary)] transition-colors hover:border-[var(--accent-terracotta)] hover:text-[var(--accent-terracotta)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-terracotta)] dark:hover:border-[var(--accent-amber)] dark:hover:text-[var(--accent-amber)]"
-                >
-                  {copied ? (
-                    <>
-                      <Check size={14} aria-hidden="true" />
-                      <span>Текст скопирован</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy size={14} aria-hidden="true" />
-                      <span>Скопировать текст сообщения</span>
-                    </>
-                  )}
-                </button>
-              </div>
-
-              {/* Transparent Footer Note + Phone Fallback */}
-              <div className="mt-auto pt-7">
+              {/* Honest Footer Note + Phone Fallback */}
+              <div className="mt-auto pt-6">
                 <div className="border-t border-[var(--border-hairline)] pt-4 text-xs text-[var(--text-muted)]">
                   <p className="leading-relaxed">
-                    Заявка подтверждается после вашего сообщения в Telegram — сайт не хранит
-                    личные данные и не оформляет запись автоматически.
+                    Вы отправляете сообщение самостоятельно в Telegram — запись подтверждает
+                    администратор {STUDIO_INFO.telegramSalesHandle}.
                   </p>
-                  <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2">
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                     <span>Или позвоните администратору:</span>
                     <a
                       href={STUDIO_INFO.adminPhoneHref}

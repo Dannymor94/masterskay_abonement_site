@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
+import { DEMAND_SURVEY_QUESTIONS } from '../data/studioData';
 
 const GAS_PATH = path.resolve(process.cwd(), 'google-apps-script/demand-survey.gs');
 
@@ -158,6 +159,9 @@ function createGasHarness(options?: {
       }),
     },
     Utilities: {
+      newBlob: (str: string) => ({
+        getBytes: () => Array.from(Buffer.from(String(str), 'utf8')),
+      }),
       formatDate: (date: Date, _tz: string, format: string) => {
         assert.equal(format, 'dd.MM.yyyy HH:mm:ss');
         const pad = (n: number) => String(n).padStart(2, '0');
@@ -242,11 +246,11 @@ test('GAS demand-survey.gs targets exact CRM spreadsheet, appends sheet at end, 
 
   const basePayload = {
     responseId: 'mst-visitor1-abc123',
-    practices: ['Хатха-йога для начинающих', '-растяжка'],
+    practices: ['Хатха-йога для начинающих', 'unsure'],
     practicesCustom: '1-2 раза в неделю',
     needs: ['Снять стресс, тревожность и выровнять сон'],
     needsCustom: '',
-    conditions: ['Вечер в будни (после 18:30)'],
+    conditions: ['Вечер после работы (18:30–22:00)'],
     conditionsCustom: '',
     comment: '=HYPERLINK("http://evil.example","click")',
     source: 'card:elena-medvedeva',
@@ -272,7 +276,7 @@ test('GAS demand-survey.gs targets exact CRM spreadsheet, appends sheet at end, 
     'Column 2 must be native Date for Google Sheets analytics'
   );
   assert.ok(!Number.isNaN((row2[1] as Date).getTime()));
-  assert.equal(row2[2], 'Хатха-йога для начинающих; -растяжка; Свой вариант: 1-2 раза в неделю');
+  assert.equal(row2[2], 'Хатха-йога для начинающих; Пока не знаю; Свой вариант: 1-2 раза в неделю');
   assert.equal(row2[5], '\'=HYPERLINK("http://evil.example","click")');
   assert.deepEqual(surveySheet.formats[1], [
     '@',
@@ -285,7 +289,7 @@ test('GAS demand-survey.gs targets exact CRM spreadsheet, appends sheet at end, 
     '@',
   ]);
 
-  // 4. Repeat request with SAME responseId (hot cache) -> idempotent confirmation, NO 2nd row
+  // 4. Repeat request with SAME responseId (hot cache) -> verified against real sheet, NO 2nd row
   const repeatCached = harness.invokePost(basePayload);
   assert.equal(repeatCached.ok, true);
   assert.equal(repeatCached.saved, true);
@@ -318,6 +322,178 @@ test('GAS demand-survey.gs targets exact CRM spreadsheet, appends sheet at end, 
   assert.deepEqual(harness.crmSheet.rows, [['Имя', 'Телефон']]);
 });
 
+test('GAS Regression #1: never confirms deleted row from cache alone — rewrites row when missing from sheet', () => {
+  const harness = createGasHarness();
+  const payload = {
+    responseId: 'mst-deleted-row-001',
+    practices: ['hatha-beginner'],
+    needs: ['Пока не знаю'],
+    conditions: ['trial-entry'],
+    comment: '',
+    source: 'direct',
+    surveyVersion: 'v1.0',
+    elapsedMs: 5000,
+    website: '',
+  };
+
+  const first = harness.invokePost(payload);
+  assert.equal(first.ok, true);
+  assert.equal(first.saved, true);
+  assert.equal(first.duplicate, false);
+  assert.equal(first.rowNumber, 2);
+
+  const surveySheet = harness.sheets.get('Исследование спроса')!;
+  assert.equal(surveySheet.getLastRow(), 2);
+  assert.ok(harness.cacheStore.has('id:mst-deleted-row-001'), 'Cache hint should be populated');
+
+  // Simulate manual deletion of row 2 from Google Sheets while script cache is still warm!
+  surveySheet.rows.splice(1, 1);
+  assert.equal(surveySheet.getLastRow(), 1);
+
+  // Retry same responseId -> MUST NOT falsely confirm duplicate from cache; MUST actually write row 2 again!
+  const retryAfterDelete = harness.invokePost(payload);
+  assert.equal(retryAfterDelete.ok, true);
+  assert.equal(retryAfterDelete.saved, true);
+  assert.equal(retryAfterDelete.duplicate, false);
+  assert.equal(retryAfterDelete.rowNumber, 2);
+  assert.equal(surveySheet.getLastRow(), 2);
+  assert.equal(surveySheet.rows[1][0], 'mst-deleted-row-001');
+});
+
+test('GAS Regression #2: strictly rejects unknown options, unsupported versions, bad field types, and accepts every canonical UI option', () => {
+  const harness = createGasHarness();
+  const baseValid = {
+    responseId: 'mst-schema-valid-01',
+    practices: ['Хатха-йога для начинающих'],
+    needs: ['Снять стресс, тревожность и выровнять сон'],
+    conditions: ['Раннее утро (07:00–09:00)'],
+    surveyVersion: 'v1.0',
+    elapsedMs: 5000,
+    website: '',
+  };
+
+  // Unknown options rejected cleanly
+  const badPractice = harness.invokePost({
+    ...baseValid,
+    responseId: 'mst-bad-opt-001',
+    practices: ['UNKNOWN_PRACTICE_ENUM'],
+  });
+  assert.equal(badPractice.ok, false);
+  assert.equal(badPractice.saved, false);
+  assert.equal(badPractice.code, 'INVALID_OPTION');
+
+  const badNeed = harness.invokePost({
+    ...baseValid,
+    responseId: 'mst-bad-opt-002',
+    needs: ['Несуществующая цель'],
+  });
+  assert.equal(badNeed.ok, false);
+  assert.equal(badNeed.saved, false);
+  assert.equal(badNeed.code, 'INVALID_OPTION');
+
+  const badCondition = harness.invokePost({
+    ...baseValid,
+    responseId: 'mst-bad-opt-003',
+    conditions: ['free-lifetime-pass'],
+  });
+  assert.equal(badCondition.ok, false);
+  assert.equal(badCondition.saved, false);
+  assert.equal(badCondition.code, 'INVALID_OPTION');
+
+  // Unsupported survey version rejected cleanly
+  const badVersion = harness.invokePost({
+    ...baseValid,
+    responseId: 'mst-bad-ver-001',
+    surveyVersion: 'v9.9-unsupported',
+  });
+  assert.equal(badVersion.ok, false);
+  assert.equal(badVersion.saved, false);
+  assert.equal(badVersion.code, 'UNSUPPORTED_VERSION');
+
+  // Invalid field type rejected cleanly
+  const badType = harness.invokePost({
+    ...baseValid,
+    responseId: 'mst-bad-type-001',
+    practices: 'not-an-array',
+  });
+  assert.equal(badType.ok, false);
+  assert.equal(badType.saved, false);
+  assert.equal(badType.code, 'INVALID_FIELD_TYPE');
+
+  // Every single option from studioData.ts DEMAND_SURVEY_QUESTIONS + «Пока не знаю» must pass GAS validation!
+  const allPractices = [
+    ...DEMAND_SURVEY_QUESTIONS[0]!.options.map((o) => o.label),
+    'Пока не знаю',
+  ];
+  const allNeeds = [
+    ...DEMAND_SURVEY_QUESTIONS[1]!.options.map((o) => o.label),
+    'Пока не знаю',
+  ];
+  const allConditions = [
+    ...DEMAND_SURVEY_QUESTIONS[2]!.options.map((o) => o.label),
+    'Пока не знаю',
+  ];
+
+  const allValidRes = harness.invokePost({
+    responseId: 'mst-all-canonical-01',
+    practices: allPractices,
+    needs: allNeeds,
+    conditions: allConditions,
+    surveyVersion: 'v1.0',
+    elapsedMs: 5000,
+    website: '',
+  });
+  assert.equal(allValidRes.ok, true);
+  assert.equal(allValidRes.saved, true);
+  assert.equal(allValidRes.duplicate, false);
+});
+
+test('GAS Regression #3: exhausted new-write rate limit never blocks idempotent retry of already-saved responseId', () => {
+  const harness = createGasHarness();
+
+  // Save 1 initial response
+  const original = {
+    responseId: 'mst-saved-before-limit',
+    practices: ['yoga-nidra'],
+    needs: ['unsure'],
+    conditions: ['weekend'],
+    surveyVersion: 'v1.0',
+    elapsedMs: 5000,
+    website: '',
+  };
+  const first = harness.invokePost(original);
+  assert.equal(first.ok, true);
+  assert.equal(first.saved, true);
+  assert.equal(first.rowNumber, 2);
+
+  // Exhaust remaining 24 new writes in the current minute window (total 25 new writes)
+  for (let i = 0; i < 24; i++) {
+    const res = harness.invokePost({
+      ...original,
+      responseId: `mst-fill-quota-${String(i).padStart(3, '0')}`,
+    });
+    assert.equal(res.ok, true, `Write #${i + 2} should succeed within 25/min quota`);
+  }
+
+  // Brand-new responseId MUST now be blocked by RATE_LIMITED
+  const blockedNew = harness.invokePost({
+    ...original,
+    responseId: 'mst-new-over-limit-99',
+  });
+  assert.equal(blockedNew.ok, false);
+  assert.equal(blockedNew.saved, false);
+  assert.equal(blockedNew.code, 'RATE_LIMITED');
+
+  // Evict the ID hint from cache to test worst-case uncached retry under exhausted rate limit!
+  harness.cacheStore.delete('id:mst-saved-before-limit');
+
+  const retrySaved = harness.invokePost(original);
+  assert.equal(retrySaved.ok, true, 'Retry of already-saved responseId must succeed even when write quota is exhausted');
+  assert.equal(retrySaved.saved, true);
+  assert.equal(retrySaved.duplicate, true);
+  assert.equal(retrySaved.rowNumber, 2);
+});
+
 test('GAS demand-survey.gs rejects header mismatch, spam, bad payloads, and lock timeout without writing rows', () => {
   const badHeaderSheet = createMockSheet('Исследование спроса', [
     ['ID ответа', 'Дата', 'Направления', 'Потребности', 'Условия', 'Комментарий', 'Источник', 'Версия'],
@@ -326,7 +502,8 @@ test('GAS demand-survey.gs rejects header mismatch, spam, bad payloads, and lock
 
   const validBody = {
     responseId: 'mst-valid-987654',
-    practices: ['Хатха-йога'],
+    practices: ['Хатха-йога для начинающих'],
+    surveyVersion: 'v1.0',
     elapsedMs: 5000,
     website: '',
   };

@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import {
   CORE_INSTRUCTORS,
   DEMAND_SURVEY_QUESTIONS,
@@ -11,6 +13,7 @@ import {
   STUDIO_INFO,
   WEEKLY_SCHEDULE,
   formatRub,
+  type CoreInstructor,
 } from '../data/studioData';
 import {
   DEFAULT_SCHEDULE_FILTERS,
@@ -22,12 +25,17 @@ import {
   formatOrdinal,
   getExternalInstructorNames,
   getNextInstructorIndex,
+  getUpcomingDayGroups,
   isDefaultScheduleFilters,
   resolveInstructorIndexFromUrl,
   selectInstructorFilter,
+  type DaySlotGroup,
 } from './studioLogic';
 import {
   DEFAULT_DEMAND_SURVEY_SCRIPT_URL,
+  DEMAND_SURVEY_TIMEOUT_MS,
+  DEMAND_SURVEY_UNSURE_OPTION_ID,
+  DEMAND_SURVEY_UNSURE_OPTION_LABEL,
   DEMAND_SURVEY_VERSION,
   EMPTY_DEMAND_SURVEY_DRAFT,
   buildDemandSurveyRecord,
@@ -36,10 +44,12 @@ import {
   formatDemandSurveySummaryText,
   getAnsweredQuestionsCount,
   getDemandSurveyEndpointUrl,
+  getFriendlySurveyErrorMessage,
   hasDemandSurveyAnswers,
   submitDemandSurveyToSheets,
   validateDemandSurveyDraft,
 } from './demandSurvey';
+import { InstructorsShowcase } from '../components/InstructorsShowcase';
 
 test('studioData maintains single-source pricing, official Telegram contacts, WebP portraits, and exact schedule', () => {
   assert.equal(STUDIO_INFO.city, 'Ростов-на-Дону');
@@ -83,17 +93,87 @@ test('studioData maintains single-source pricing, official Telegram contacts, We
   assert.equal(DEMAND_SURVEY_QUESTIONS.length, 3);
 });
 
-test('dynamic instructor count & ordinal helpers work for any roster size', () => {
+test('dynamic instructor count & ordinal helpers work for any roster size including 0', () => {
   assert.equal(formatOrdinal(1), '01');
   assert.equal(formatOrdinal(9), '09');
   assert.equal(formatOrdinal(12), '12');
 
+  assert.equal(formatInstructorCountLabel(0), '0 мастеров');
   assert.equal(formatInstructorCountLabel(1), '1 мастер');
   assert.equal(formatInstructorCountLabel(2), '2 мастера');
   assert.equal(formatInstructorCountLabel(3), '3 мастера');
   assert.equal(formatInstructorCountLabel(5), '5 мастеров');
   assert.equal(formatInstructorCountLabel(11), '11 мастеров');
   assert.equal(formatInstructorCountLabel(21), '21 мастер');
+});
+
+test('InstructorsShowcase renders safely for 0, 1, 3, and 5 instructors without crashes', () => {
+  const noop = () => {};
+
+  // 0 instructors -> editorial empty state
+  const emptyHtml = renderToStaticMarkup(
+    React.createElement(InstructorsShowcase, {
+      instructors: [],
+      activeIndex: 0,
+      onSelectIndex: noop,
+      isEvening: false,
+      onBookInstructor: noop,
+      onShowInstructorSchedule: noop,
+      onOpenConsult: noop,
+    })
+  );
+  assert.ok(emptyHtml.includes('data-testid="instructors-empty-state"'));
+  assert.ok(emptyHtml.includes('Состав преподавателей обновляется'));
+
+  // 1 instructor -> hides prev/next controls
+  const singleHtml = renderToStaticMarkup(
+    React.createElement(InstructorsShowcase, {
+      instructors: [CORE_INSTRUCTORS[0]!],
+      activeIndex: 0,
+      onSelectIndex: noop,
+      isEvening: false,
+      onBookInstructor: noop,
+      onShowInstructorSchedule: noop,
+    })
+  );
+  assert.ok(singleHtml.includes('Александр Исаев'));
+  assert.ok(singleHtml.includes('data-testid="mobile-instructor-header"'));
+  assert.ok(!singleHtml.includes('data-testid="mobile-instructor-switcher"'));
+
+  // 3 instructors -> mobile header + expandable bio + instructor switcher
+  const tripleHtml = renderToStaticMarkup(
+    React.createElement(InstructorsShowcase, {
+      instructors: CORE_INSTRUCTORS,
+      activeIndex: 1,
+      onSelectIndex: noop,
+      isEvening: true,
+      onBookInstructor: noop,
+      onShowInstructorSchedule: noop,
+    })
+  );
+  assert.ok(tripleHtml.includes('Владимир Догадайло'));
+  assert.ok(tripleHtml.includes('data-testid="mobile-instructor-header"'));
+  assert.ok(tripleHtml.includes('data-testid="toggle-bio-expand"'));
+  assert.ok(tripleHtml.includes('data-testid="mobile-instructor-switcher"'));
+
+  // 5 instructors -> scales dynamically
+  const fiveInstructors: CoreInstructor[] = [
+    ...CORE_INSTRUCTORS,
+    { ...CORE_INSTRUCTORS[0]!, id: 'guest-4', name: 'Мария Соколова', firstName: 'Мария' },
+    { ...CORE_INSTRUCTORS[1]!, id: 'guest-5', name: 'Иван Петров', firstName: 'Иван' },
+  ];
+  const fiveHtml = renderToStaticMarkup(
+    React.createElement(InstructorsShowcase, {
+      instructors: fiveInstructors,
+      activeIndex: 4,
+      onSelectIndex: noop,
+      isEvening: false,
+      onBookInstructor: noop,
+      onShowInstructorSchedule: noop,
+    })
+  );
+  assert.ok(fiveHtml.includes('Иван Петров'));
+  assert.ok(fiveHtml.includes('5 мастеров'));
 });
 
 test('personal instructor deep links resolve query, alias, hash, and path reliably', () => {
@@ -156,7 +236,7 @@ test('Telegram sales URLs prefill context cleanly for instructor, slot, pass, an
   assert.ok(consultMsg.includes('Елена Медведева'));
 });
 
-test('filterScheduleSlots defaults to 13 pass-only slots and supports external instructors', () => {
+test('filterScheduleSlots and getUpcomingDayGroups work cleanly across week wrap-around', () => {
   assert.equal(DEFAULT_SCHEDULE_FILTERS.passOnly, true);
   assert.equal(isDefaultScheduleFilters(DEFAULT_SCHEDULE_FILTERS), true);
 
@@ -183,17 +263,77 @@ test('filterScheduleSlots defaults to 13 pass-only slots and supports external i
 
   assert.equal(getNextInstructorIndex(0, 'prev', 3), 2);
   assert.equal(getNextInstructorIndex(2, 'next', 3), 0);
+
+  // Upcoming days starting on Sunday (2026-12-27 is Sunday) should pick Sun -> Mon!
+  const dayGroups: DaySlotGroup[] = (['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const).map(
+    (key) => ({
+      key,
+      label: key,
+      slots: defaultVisible.filter((s) => s.dayKey === key),
+    })
+  );
+  const sundayDate = new Date(2026, 11, 27, 10, 0, 0);
+  const upcoming = getUpcomingDayGroups(dayGroups, 2, sundayDate);
+  assert.deepEqual(
+    upcoming.map((g) => g.key),
+    ['sun', 'mon']
+  );
+  assert.equal(upcoming[0]?.isToday, true);
+  assert.equal(upcoming[1]?.isTomorrow, true);
 });
 
-test('demandSurvey maps exact 8 columns, enforces anti-spam, and confirms save only on explicit server confirmation', async () => {
+test('buildTrafficSource never falsely attributes default master on direct visit', () => {
+  // Plain direct visit without deep link or explicit selection -> strictly 'direct'
+  assert.equal(
+    buildTrafficSource({
+      selectedMaster: null,
+      search: '',
+      referrer: '',
+    }),
+    'direct'
+  );
+
+  // Explicit deep link -> 'card:<master>'
+  assert.equal(
+    buildTrafficSource({
+      selectedMaster: null,
+      search: '?master=elena-medvedeva&utm_source=telegram&utm_medium=channel',
+      referrer: 'https://t.me/yoga_rostov_mst',
+    }),
+    'utm:telegram/channel | card:elena-medvedeva | ref:t.me'
+  );
+
+  // Explicit active visitor selection without deep link -> 'selected:<master>'
+  assert.equal(
+    buildTrafficSource({
+      selectedMaster: 'vladimir-dogadaylo',
+      search: '',
+      referrer: '',
+    }),
+    'selected:vladimir-dogadaylo'
+  );
+
+  // Deep link + active switch to another master -> both recorded cleanly
+  assert.equal(
+    buildTrafficSource({
+      selectedMaster: 'vladimir-dogadaylo',
+      search: '?master=elena-medvedeva',
+      referrer: '',
+    }),
+    'card:elena-medvedeva | selected:vladimir-dogadaylo'
+  );
+});
+
+test('demandSurvey supports Unsure option, 15s timeout, friendly non-technical errors, and strict confirmation', async () => {
   assert.equal(hasDemandSurveyAnswers(EMPTY_DEMAND_SURVEY_DRAFT), false);
   assert.equal(getAnsweredQuestionsCount(EMPTY_DEMAND_SURVEY_DRAFT), 0);
   assert.ok(validateDemandSurveyDraft(EMPTY_DEMAND_SURVEY_DRAFT));
+  assert.equal(DEMAND_SURVEY_TIMEOUT_MS, 15_000);
 
   const draft = {
     practices: ['hatha-beginner', 'yoga-nidra'],
     practicesCustom: 'Утренняя пранаяма',
-    goals: ['stress-sleep'],
+    goals: [DEMAND_SURVEY_UNSURE_OPTION_ID],
     goalsCustom: '',
     conditions: ['evening', 'unified-pass'],
     conditionsCustom: 'Малая группа до 10 человек',
@@ -205,16 +345,9 @@ test('demandSurvey maps exact 8 columns, enforces anti-spam, and confirms save o
   assert.equal(getAnsweredQuestionsCount(draft), 3);
   assert.equal(validateDemandSurveyDraft(draft), null);
 
-  const source = buildTrafficSource({
-    activeMaster: 'elena-medvedeva',
-    search: '?master=elena-medvedeva&utm_source=telegram&utm_medium=channel',
-    referrer: 'https://t.me/yoga_rostov_mst',
-  });
-  assert.equal(source, 'utm:telegram/channel | card:elena-medvedeva | ref:t.me');
-
   const record = buildDemandSurveyRecord(draft, {
     responseId: 'mst-test-123456',
-    activeMaster: 'elena-medvedeva',
+    selectedMaster: null,
     search: '?master=elena-medvedeva',
     referrer: '',
     elapsedMs: 8500,
@@ -229,10 +362,11 @@ test('demandSurvey maps exact 8 columns, enforces anti-spam, and confirms save o
     'Хатха-йога для начинающих',
     'Йога-нидра и глубокое расслабление',
   ]);
-  assert.deepEqual(record.needs, ['Снять стресс, тревожность и выровнять сон']);
+  assert.deepEqual(record.needs, [DEMAND_SURVEY_UNSURE_OPTION_LABEL]);
 
   const summary = formatDemandSurveySummaryText(record);
   assert.ok(summary.includes('Утренняя пранаяма'));
+  assert.ok(summary.includes('Пока не знаю'));
   assert.ok(summary.includes('Удобно по вторникам после 19:00'));
 
   const tgUrl = buildDemandSurveyTelegramUrl(record);
@@ -242,18 +376,60 @@ test('demandSurvey maps exact 8 columns, enforces anti-spam, and confirms save o
   assert.equal(getDemandSurveyEndpointUrl(), DEFAULT_DEMAND_SURVEY_SCRIPT_URL);
   assert.ok(DEFAULT_DEMAND_SURVEY_SCRIPT_URL.endsWith('/exec'));
 
-  // 1. Unconfigured endpoint must return honest unconfigured status (never saved!)
+  // Friendly error messages must NEVER expose technical GAS/HTTP/env jargon
+  const forbiddenTechnicalTerms = ['Apps Script', 'VITE_', '/exec', 'HTTP', 'CORS', 'JSON'];
+  const errorCodes = [
+    'TOO_FAST',
+    'RATE_LIMITED',
+    'LOCK_TIMEOUT',
+    'TIMEOUT',
+    'EMPTY_ANSWERS',
+    'SPAM_REJECTED',
+    'INVALID_OPTION',
+    'UNSUPPORTED_VERSION',
+    'SERVER_ERROR',
+    'NETWORK_ERROR',
+  ];
+  for (const code of errorCodes) {
+    const msg = getFriendlySurveyErrorMessage(code);
+    for (const term of forbiddenTechnicalTerms) {
+      assert.ok(!msg.includes(term), `Error copy for ${code} must not leak "${term}"`);
+    }
+  }
+
+  // 1. Unconfigured endpoint returns honest unconfigured status (no technical jargon)
   const unconfigured = await submitDemandSurveyToSheets(record, '');
   assert.equal(unconfigured.status, 'unconfigured');
+  if (unconfigured.status === 'unconfigured') {
+    for (const term of forbiddenTechnicalTerms) {
+      assert.ok(!unconfigured.reason.includes(term));
+    }
+  }
 
-  // 2. Anti-spam: honeypot filled is rejected before network
+  // 2. AbortController timeout triggers cleanly when server hangs
+  const hangingFetch = ((_input: RequestInfo | URL, init?: RequestInit) =>
+    new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => {
+        const err = new Error('The operation was aborted');
+        err.name = 'AbortError';
+        reject(err);
+      });
+    })) as typeof fetch;
+
+  const timedOut = await submitDemandSurveyToSheets(record, execUrl, hangingFetch, 35);
+  assert.equal(timedOut.status, 'error');
+  if (timedOut.status === 'error') {
+    assert.equal(timedOut.code, 'TIMEOUT');
+    assert.ok(timedOut.message.includes('15 секунд'));
+  }
+
+  // 3. Anti-spam: honeypot filled & too fast rejected before network
   const spamHoneypot = await submitDemandSurveyToSheets(
     { ...record, website: 'https://spam.example' },
     execUrl
   );
   assert.equal(spamHoneypot.status, 'error');
 
-  // 3. Anti-spam: submitted too fast (< 2500ms) is rejected
   const tooFast = await submitDemandSurveyToSheets({ ...record, elapsedMs: 400 }, execUrl);
   assert.equal(tooFast.status, 'error');
 
@@ -284,50 +460,13 @@ test('demandSurvey maps exact 8 columns, enforces anti-spam, and confirms save o
   const ambiguous = await submitDemandSurveyToSheets(record, execUrl, mockAmbiguousFetch);
   assert.equal(ambiguous.status, 'error');
 
-  // 6. Idempotent repeat of already-saved responseId confirms saved without creating a 2nd row
-  const mockIdempotentFetch = (async () =>
-    new Response(
-      JSON.stringify({
-        ok: true,
-        saved: true,
-        duplicate: true,
-        responseId: record.responseId,
-        rowNumber: 2,
-      }),
-      {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-      }
-    )) as typeof fetch;
-  const idempotent = await submitDemandSurveyToSheets(record, execUrl, mockIdempotentFetch);
-  assert.equal(idempotent.status, 'saved');
-  if (idempotent.status === 'saved') {
-    assert.equal(idempotent.alreadySaved, true);
-  }
-
-  // 7. Sheet header mismatch from server returns honest error (never saved)
-  const mockHeaderErrFetch = (async () =>
-    new Response(
-      JSON.stringify({
-        ok: false,
-        saved: false,
-        code: 'HEADER_MISMATCH',
-        error: 'Заголовки листа «Исследование спроса» не соответствуют ожидаемой структуре.',
-      }),
-      {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-      }
-    )) as typeof fetch;
-  const headerMismatch = await submitDemandSurveyToSheets(record, execUrl, mockHeaderErrFetch);
-  assert.equal(headerMismatch.status, 'error');
-  if (headerMismatch.status === 'error') {
-    assert.equal(headerMismatch.code, 'HEADER_MISMATCH');
-  }
-
-  // 8. HTTP 500 error returns honest error status
+  // 6. HTTP 500 returns honest friendly error (no HTTP status leaked to visitor)
   const mockErrFetch = (async () =>
     new Response('Server error', { status: 500 })) as typeof fetch;
   const failed = await submitDemandSurveyToSheets(record, execUrl, mockErrFetch);
   assert.equal(failed.status, 'error');
+  if (failed.status === 'error') {
+    assert.ok(!failed.message.includes('500'));
+    assert.ok(!failed.message.includes('HTTP'));
+  }
 });

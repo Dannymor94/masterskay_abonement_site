@@ -1,5 +1,5 @@
 import { motion, useReducedMotion } from 'framer-motion';
-import { ArrowUpRight, Send } from 'lucide-react';
+import { ArrowDown, ArrowUpRight, Send } from 'lucide-react';
 import { formatRub, PAGE_INTRO, PRICING } from '../data/studioData';
 
 interface PageIntroProps {
@@ -13,7 +13,7 @@ export function PageIntro({ onOpenTrialPass, onOpenConsult }: PageIntroProps) {
   return (
     <section
       aria-labelledby="page-intro-heading"
-      className="border-b border-[var(--border-hairline)] pt-4 pb-4 sm:pt-8 sm:pb-7 lg:pt-11 lg:pb-9"
+      className="border-b border-[var(--border-hairline)] pt-4 pb-4 sm:pt-7 sm:pb-6 lg:pt-9 lg:pb-8"
     >
       <div className="mx-auto max-w-[1320px] px-5 sm:px-8 lg:px-12">
         <div className="grid grid-cols-1 items-end gap-3.5 sm:gap-5 lg:grid-cols-12 lg:gap-10">
@@ -28,7 +28,7 @@ export function PageIntro({ onOpenTrialPass, onOpenConsult }: PageIntroProps) {
             </p>
             <h1
               id="page-intro-heading"
-              className="mt-1.5 font-editorial text-[32px] leading-[0.96] font-light tracking-[-0.025em] text-[var(--text-primary)] sm:mt-2.5 sm:text-[50px] lg:text-[60px]"
+              className="mt-1.5 font-editorial text-[32px] leading-[0.96] font-light tracking-[-0.025em] text-[var(--text-primary)] sm:mt-2 sm:text-[48px] lg:text-[58px]"
             >
               {PAGE_INTRO.headlinePrefix}{' '}
               <em className="font-light italic text-[var(--accent-terracotta)] dark:text-[var(--accent-amber)]">
@@ -47,7 +47,7 @@ export function PageIntro({ onOpenTrialPass, onOpenConsult }: PageIntroProps) {
             <p className="max-w-prose text-[13.5px] leading-relaxed text-[var(--text-secondary)] sm:text-[15px]">
               {PAGE_INTRO.lead}
             </p>
-            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-[var(--border-hairline)] pt-3">
+            <div className="mt-3 flex flex-wrap items-center gap-x-3.5 gap-y-2 border-t border-[var(--border-hairline)] pt-3">
               <button
                 type="button"
                 onClick={onOpenTrialPass}
@@ -73,9 +73,27 @@ export function PageIntro({ onOpenTrialPass, onOpenConsult }: PageIntroProps) {
 
               <a
                 href="#schedule"
-                className="inline-flex min-h-[36px] items-center text-xs text-[var(--text-muted)] underline decoration-[var(--border-hairline-strong)] underline-offset-4 transition-colors hover:text-[var(--text-primary)] hover:decoration-[var(--accent-terracotta)] sm:text-[13px]"
+                className="inline-flex min-h-[36px] items-center text-xs text-[var(--text-secondary)] underline decoration-[var(--border-hairline-strong)] underline-offset-4 transition-colors hover:text-[var(--text-primary)] hover:decoration-[var(--accent-terracotta)] sm:text-[13px]"
               >
                 Расписание
+              </a>
+            </div>
+
+            {/* Subtle, noticeable entry to the 3-question anonymous demand research survey */}
+            <div className="mt-2.5 flex items-center">
+              <a
+                href="#survey"
+                data-testid="hero-survey-link"
+                className="group inline-flex min-h-[34px] items-center gap-1.5 text-xs text-[var(--text-muted)] transition-colors hover:text-[var(--accent-terracotta)] dark:hover:text-[var(--accent-amber)]"
+              >
+                <span className="underline decoration-[var(--border-hairline-strong)] underline-offset-4 group-hover:decoration-current">
+                  Помогите выбрать расписание · 3 анонимных вопроса
+                </span>
+                <ArrowDown
+                  size={12}
+                  aria-hidden="true"
+                  className="transition-transform duration-300 group-hover:translate-y-0.5"
+                />
               </a>
             </div>
           </motion.div>

@@ -4,6 +4,9 @@ import { buildTelegramSalesUrl } from './studioLogic';
 export const DEMAND_SURVEY_VERSION = 'v1.0';
 export const DEMAND_SURVEY_MIN_ELAPSED_MS = 2500;
 export const DEMAND_SURVEY_MAX_COMMENT_LENGTH = 1000;
+export const DEMAND_SURVEY_TIMEOUT_MS = 15_000;
+export const DEMAND_SURVEY_UNSURE_OPTION_ID = 'unsure';
+export const DEMAND_SURVEY_UNSURE_OPTION_LABEL = 'Пока не знаю';
 
 export interface DemandSurveyDraft {
   practices: string[];
@@ -94,7 +97,7 @@ export function getAnsweredQuestionsCount(draft: DemandSurveyDraft): number {
 
 export function validateDemandSurveyDraft(draft: DemandSurveyDraft): string | null {
   if (!hasDemandSurveyAnswers(draft)) {
-    return 'Отметьте хотя бы один вариант или напишите свой ответ.';
+    return 'Отметьте хотя бы один вариант (или «Пока не знаю») либо оставьте короткий комментарий.';
   }
   if (draft.comment.trim().length > DEMAND_SURVEY_MAX_COMMENT_LENGTH) {
     return `Свободный комментарий не должен превышать ${DEMAND_SURVEY_MAX_COMMENT_LENGTH} символов.`;
@@ -102,9 +105,48 @@ export function validateDemandSurveyDraft(draft: DemandSurveyDraft): string | nu
   return null;
 }
 
+function extractExplicitDeepLinkMaster(search: string, hash: string, pathname: string): string {
+  try {
+    const params = new URLSearchParams(search);
+    const fromQuery = (params.get('master') ?? params.get('instructor'))?.trim();
+    if (fromQuery) return fromQuery;
+  } catch {
+    // ignore malformed query
+  }
+
+  const hashMatch = hash.match(/master=([^&#]+)/i);
+  if (hashMatch?.[1]) {
+    try {
+      return decodeURIComponent(hashMatch[1]).trim();
+    } catch {
+      return hashMatch[1].trim();
+    }
+  }
+
+  const pathMatch = pathname.match(/\/(?:master|instructor)\/([^/?#]+)/i);
+  if (pathMatch?.[1]) {
+    try {
+      return decodeURIComponent(pathMatch[1]).trim();
+    } catch {
+      return pathMatch[1].trim();
+    }
+  }
+
+  return '';
+}
+
+/**
+ * Builds clean, unbiased traffic attribution for column «Источник перехода»:
+ * - UTM tags when present (`utm:...`)
+ * - Personal instructor deep link ONLY when explicitly opened via URL (`card:...`)
+ * - Selected instructor ONLY when the visitor actively switched/interacted (`selected:...`)
+ * - Never attributes the default first instructor on a plain direct visit!
+ */
 export function buildTrafficSource(meta: {
-  activeMaster: string;
+  selectedMaster?: string | null;
   search: string;
+  hash?: string;
+  pathname?: string;
   referrer: string;
 }): string {
   const parts: string[] = [];
@@ -114,21 +156,29 @@ export function buildTrafficSource(meta: {
     const utmSource = params.get('utm_source')?.trim();
     const utmMedium = params.get('utm_medium')?.trim();
     const utmCampaign = params.get('utm_campaign')?.trim();
-    const urlMaster = (params.get('master') ?? params.get('instructor'))?.trim();
 
     if (utmSource) {
       const utmLabel = [utmSource, utmMedium, utmCampaign].filter(Boolean).join('/');
       parts.push(`utm:${utmLabel}`);
     }
-    if (urlMaster) {
-      parts.push(`card:${urlMaster}`);
-    } else if (meta.activeMaster) {
-      parts.push(`master:${meta.activeMaster}`);
-    }
   } catch {
-    if (meta.activeMaster) {
-      parts.push(`master:${meta.activeMaster}`);
+    // ignore malformed search
+  }
+
+  const explicitDeepLinkMaster = extractExplicitDeepLinkMaster(
+    meta.search,
+    meta.hash ?? '',
+    meta.pathname ?? ''
+  );
+  const chosenMaster = meta.selectedMaster?.trim() ?? '';
+
+  if (explicitDeepLinkMaster) {
+    parts.push(`card:${explicitDeepLinkMaster}`);
+    if (chosenMaster && chosenMaster !== explicitDeepLinkMaster) {
+      parts.push(`selected:${chosenMaster}`);
     }
+  } else if (chosenMaster) {
+    parts.push(`selected:${chosenMaster}`);
   }
 
   if (meta.referrer) {
@@ -150,17 +200,21 @@ function mapOptionIdsToLabels(
   selectedIds: string[]
 ): string[] {
   const question = DEMAND_SURVEY_QUESTIONS.find((q) => q.id === questionId);
-  if (!question) return selectedIds;
-  const labelMap = new Map(question.options.map((opt) => [opt.id, opt.label]));
-  return selectedIds.map((id) => labelMap.get(id) ?? id);
+  const labelMap = new Map(question?.options.map((opt) => [opt.id, opt.label]) ?? []);
+  labelMap.set(DEMAND_SURVEY_UNSURE_OPTION_ID, DEMAND_SURVEY_UNSURE_OPTION_LABEL);
+  return selectedIds
+    .map((id) => labelMap.get(id))
+    .filter((label): label is string => Boolean(label));
 }
 
 export function buildDemandSurveyRecord(
   draft: DemandSurveyDraft,
   meta: {
     responseId: string;
-    activeMaster: string;
+    selectedMaster?: string | null;
     search: string;
+    hash?: string;
+    pathname?: string;
     referrer: string;
     elapsedMs: number;
     now?: Date;
@@ -179,8 +233,10 @@ export function buildDemandSurveyRecord(
     conditionsCustom: draft.conditionsCustom.trim(),
     comment: draft.comment.trim().slice(0, DEMAND_SURVEY_MAX_COMMENT_LENGTH),
     source: buildTrafficSource({
-      activeMaster: meta.activeMaster,
+      selectedMaster: meta.selectedMaster,
       search: meta.search,
+      hash: meta.hash,
+      pathname: meta.pathname,
       referrer: meta.referrer,
     }),
     surveyVersion: DEMAND_SURVEY_VERSION,
@@ -193,7 +249,7 @@ export function formatDemandSurveySummaryText(record: DemandSurveyRecord): strin
   const formatLine = (items: string[], custom: string): string => {
     const parts = [...items];
     if (custom.trim()) parts.push(`Свой вариант: ${custom.trim()}`);
-    return parts.length > 0 ? parts.join('; ') : 'Не указано';
+    return parts.length > 0 ? parts.join('; ') : 'Пропущено';
   };
 
   const lines = [
@@ -238,21 +294,46 @@ interface GasJsonResponse {
 }
 
 /**
- * Submits anonymous survey record to standalone Google Apps Script Web App (/exec)
- * writing exclusively to «Исследование спроса».
+ * Translates any backend/network failure code into calm, non-technical Russian copy.
+ * Never leaks Apps Script internals, env variable names, URLs, or HTTP details to visitors.
+ */
+export function getFriendlySurveyErrorMessage(code?: string): string {
+  switch (code) {
+    case 'TOO_FAST':
+      return 'Подождите пару секунд и нажмите «Повторить отправку» — ваши ответы сохранены на экране.';
+    case 'RATE_LIMITED':
+    case 'LOCK_TIMEOUT':
+      return 'Сейчас много обращений одновременно. Подождите несколько секунд и нажмите «Повторить отправку» — повторная запись не создаст дубль.';
+    case 'TIMEOUT':
+      return 'Ответ от сервера не пришёл за 15 секунд. Ваши ответы не потеряны — нажмите «Повторить отправку», чтобы проверить сохранение без создания дубля.';
+    case 'EMPTY_ANSWERS':
+      return 'Отметьте хотя бы один вариант или напишите комментарий, прежде чем отправлять опрос.';
+    case 'SPAM_REJECTED':
+      return 'Не удалось проверить отправку формы. Обновите страницу или передайте пожелания администратору в Telegram.';
+    case 'INVALID_OPTION':
+    case 'UNSUPPORTED_VERSION':
+      return 'Обновите страницу и повторите отправку — либо передайте ответы администратору в Telegram.';
+    default:
+      return 'Не удалось подтвердить сохранение прямо сейчас. Ваши ответы сохранены на экране — попробуйте повторить отправку через пару секунд.';
+  }
+}
+
+/**
+ * Submits anonymous survey record with a strict 15-second AbortController timeout.
  * Confirms success ONLY when JSON explicitly returns { ok: true, saved: true, responseId }
- * (including idempotent retries of an already-saved responseId where duplicate === true).
+ * matching the submitted responseId. Never simulates saving and never exposes technical errors.
  */
 export async function submitDemandSurveyToSheets(
   record: DemandSurveyRecord,
   endpointUrl: string = getDemandSurveyEndpointUrl(),
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = fetch,
+  timeoutMs: number = DEMAND_SURVEY_TIMEOUT_MS
 ): Promise<DemandSurveySubmitResult> {
   if (!endpointUrl.trim()) {
     return {
       status: 'unconfigured',
       reason:
-        'URL веб-приложения Google Apps Script (/exec) ещё не подключён (переменная VITE_DEMAND_SURVEY_SCRIPT_URL не задана).',
+        'Автоматический приём анонимных ответов временно приостановлен. При желании вы можете передать подборку администратору в Telegram (в этом случае сообщение придёт от вашего аккаунта).',
     };
   }
 
@@ -260,7 +341,7 @@ export async function submitDemandSurveyToSheets(
     return {
       status: 'error',
       code: 'SPAM_REJECTED',
-      message: 'Отправка отклонена проверкой защиты от спама.',
+      message: getFriendlySurveyErrorMessage('SPAM_REJECTED'),
     };
   }
 
@@ -268,14 +349,22 @@ export async function submitDemandSurveyToSheets(
     return {
       status: 'error',
       code: 'TOO_FAST',
-      message: 'Подождите пару секунд и нажмите «Отправить ответы» ещё раз.',
+      message: getFriendlySurveyErrorMessage('TOO_FAST'),
     };
   }
+
+  const controller = new AbortController();
+  let timedOut = false;
+  const timeoutHandle = globalThis.setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
 
   try {
     const response = await fetchImpl(endpointUrl, {
       method: 'POST',
       redirect: 'follow',
+      signal: controller.signal,
       headers: {
         'Content-Type': 'text/plain;charset=UTF-8',
       },
@@ -286,7 +375,7 @@ export async function submitDemandSurveyToSheets(
       return {
         status: 'error',
         code: `HTTP_${response.status}`,
-        message: `Сервер Google Таблиц вернул статус ${response.status}. Ответ не сохранён — попробуйте повторить или отправьте в Telegram.`,
+        message: getFriendlySurveyErrorMessage('SERVER_ERROR'),
       };
     }
 
@@ -297,8 +386,7 @@ export async function submitDemandSurveyToSheets(
       return {
         status: 'error',
         code: 'INVALID_SERVER_JSON',
-        message:
-          'Сервер вернул некорректный ответ вместо подтверждения сохранения. Ответ не подтверждён — отправьте его в Telegram.',
+        message: getFriendlySurveyErrorMessage('INVALID_SERVER_JSON'),
       };
     }
 
@@ -318,17 +406,19 @@ export async function submitDemandSurveyToSheets(
 
     return {
       status: 'error',
-      code: payload?.code,
-      message:
-        payload?.error ||
-        'Сохранение в лист «Исследование спроса» не подтверждено. Повторите попытку или отправьте ответы в Telegram.',
+      code: payload?.code ?? 'UNCONFIRMED',
+      message: getFriendlySurveyErrorMessage(payload?.code),
     };
-  } catch {
+  } catch (err) {
+    const isAbort =
+      timedOut || (err instanceof Error && err.name === 'AbortError');
+    const code = isAbort ? 'TIMEOUT' : 'NETWORK_ERROR';
     return {
       status: 'error',
-      code: 'NETWORK_ERROR',
-      message:
-        'Не удалось связаться с Google Apps Script (проверьте сеть или настройки доступа «Все» при публикации /exec). Ответы не потеряны — их можно отправить в Telegram.',
+      code,
+      message: getFriendlySurveyErrorMessage(code),
     };
+  } finally {
+    globalThis.clearTimeout(timeoutHandle);
   }
 }
