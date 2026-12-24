@@ -13,7 +13,7 @@ export function PageIntro({ onOpenTrialPass, onOpenConsult }: PageIntroProps) {
   return (
     <section
       aria-labelledby="page-intro-heading"
-      className="border-b border-[var(--border-hairline)] pt-4 pb-4 sm:pt-7 sm:pb-6 lg:pt-9 lg:pb-8"
+      className="border-b border-[var(--border-hairline)] pt-3 pb-3.5 sm:pt-6 sm:pb-5 lg:pt-8 lg:pb-7"
     >
       <div className="mx-auto max-w-[1320px] px-5 sm:px-8 lg:px-12">
         <div className="grid grid-cols-1 items-end gap-3.5 sm:gap-5 lg:grid-cols-12 lg:gap-10">
@@ -70,13 +70,6 @@ export function PageIntro({ onOpenTrialPass, onOpenConsult }: PageIntroProps) {
               >
                 <span>Подобрать занятие</span>
               </button>
-
-              <a
-                href="#schedule"
-                className="inline-flex min-h-[36px] items-center text-xs text-[var(--text-secondary)] underline decoration-[var(--border-hairline-strong)] underline-offset-4 transition-colors hover:text-[var(--text-primary)] hover:decoration-[var(--accent-terracotta)] sm:text-[13px]"
-              >
-                Расписание
-              </a>
             </div>
 
             {/* Subtle, noticeable entry to the 3-question anonymous demand research survey */}

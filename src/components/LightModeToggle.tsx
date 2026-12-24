@@ -163,12 +163,9 @@ export function LightModeToggle({ isEvening, onToggle }: LightModeToggleProps) {
           </motion.svg>
         </span>
 
-        <span className="hidden flex-col leading-tight sm:flex">
+        <span className="hidden items-center sm:flex">
           <span className="text-xs font-medium text-[var(--text-primary)] whitespace-nowrap">
             {statusLabel}
-          </span>
-          <span className="hidden text-[11px] text-[var(--text-muted)] whitespace-nowrap lg:block">
-            {isEvening ? 'Клик или удержание · день' : 'Клик или удержание · вечер'}
           </span>
         </span>
       </button>

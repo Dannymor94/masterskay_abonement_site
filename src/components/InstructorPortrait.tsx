@@ -8,20 +8,15 @@ import {
   useSpring,
 } from 'framer-motion';
 import { MEDIA_ASSETS, type CoreInstructor } from '../data/studioData';
-import { formatOrdinal } from '../utils/studioLogic';
 
 interface InstructorPortraitProps {
   instructor: CoreInstructor;
-  index: number;
-  totalCount: number;
   isEvening: boolean;
   direction?: 1 | -1;
 }
 
 export function InstructorPortrait({
   instructor,
-  index,
-  totalCount,
   isEvening,
   direction = 1,
 }: InstructorPortraitProps) {
@@ -64,7 +59,6 @@ export function InstructorPortrait({
     sheenX.set(nx * 100);
     sheenY.set(ny * 100);
 
-    // Delicate architectural depth tilt (±3.2deg) & micro-parallax (±5px)
     tiltX.set((0.5 - ny) * 6.4);
     tiltY.set((nx - 0.5) * 6.4);
     parallaxX.set((0.5 - nx) * 8);
@@ -135,7 +129,7 @@ export function InstructorPortrait({
                     scale: 0.985,
                   }
             }
-            transition={{ duration: 0.44, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
             className="h-full w-full"
           >
             {!hasError ? (
@@ -194,13 +188,10 @@ export function InstructorPortrait({
         />
       </motion.div>
 
-      {/* Minimal archival caption below portrait */}
-      <div className="mt-2 flex items-start justify-between gap-4 border-t border-[var(--border-hairline)] pt-2 text-[11px] leading-snug text-[var(--text-muted)]">
-        <span data-testid="instructor-experience-caption" className="min-w-0 flex-1">
+      {/* Clean experience caption below portrait */}
+      <div className="mt-2 border-t border-[var(--border-hairline)] pt-2 text-xs leading-snug text-[var(--text-muted)]">
+        <span data-testid="instructor-experience-caption">
           {instructor.experience}
-        </span>
-        <span className="tabular-figures shrink-0 whitespace-nowrap tracking-[0.12em]">
-          {formatOrdinal(index + 1)} / {formatOrdinal(totalCount)}
         </span>
       </div>
     </div>

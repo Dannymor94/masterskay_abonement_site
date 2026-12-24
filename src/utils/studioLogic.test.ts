@@ -21,10 +21,14 @@ import {
   buildInstructorShareUrl,
   buildTelegramSalesUrl,
   filterScheduleSlots,
+  filterUpcomingSlotsForToday,
   formatInstructorCountLabel,
   formatOrdinal,
   getExternalInstructorNames,
   getNextInstructorIndex,
+  getNextUpcomingSlotForInstructor,
+  getRostovDateTime,
+  getTomorrowDayKey,
   getUpcomingDayGroups,
   isDefaultScheduleFilters,
   resolveInstructorIndexFromUrl,
@@ -41,11 +45,13 @@ import {
   buildDemandSurveyRecord,
   buildDemandSurveyTelegramUrl,
   buildTrafficSource,
+  computeDemandSurveyDraftFingerprint,
   formatDemandSurveySummaryText,
   getAnsweredQuestionsCount,
   getDemandSurveyEndpointUrl,
   getFriendlySurveyErrorMessage,
   hasDemandSurveyAnswers,
+  resolveSurveyResponseIdForSubmission,
   submitDemandSurveyToSheets,
   validateDemandSurveyDraft,
 } from './demandSurvey';
@@ -155,6 +161,9 @@ test('InstructorsShowcase renders safely for 0, 1, 3, and 5 instructors without 
   assert.ok(tripleHtml.includes('data-testid="mobile-instructor-header"'));
   assert.ok(tripleHtml.includes('data-testid="toggle-bio-expand"'));
   assert.ok(tripleHtml.includes('data-testid="mobile-instructor-switcher"'));
+  assert.ok(tripleHtml.includes('data-testid="instructor-swipe-stage"'));
+  assert.ok(tripleHtml.includes('data-testid="instructor-next-slot"'));
+  assert.ok(!tripleHtml.includes('02 / 03'));
 
   // 5 instructors -> scales dynamically
   const fiveInstructors: CoreInstructor[] = [
@@ -264,7 +273,7 @@ test('filterScheduleSlots and getUpcomingDayGroups work cleanly across week wrap
   assert.equal(getNextInstructorIndex(0, 'prev', 3), 2);
   assert.equal(getNextInstructorIndex(2, 'next', 3), 0);
 
-  // Upcoming days starting on Sunday (2026-12-27 is Sunday) should pick Sun -> Mon!
+  // Upcoming days starting on Sunday morning Rostov time (2026-12-27T06:00:00Z = Sun 09:00 MSK) should pick Sun -> Mon!
   const dayGroups: DaySlotGroup[] = (['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const).map(
     (key) => ({
       key,
@@ -272,14 +281,47 @@ test('filterScheduleSlots and getUpcomingDayGroups work cleanly across week wrap
       slots: defaultVisible.filter((s) => s.dayKey === key),
     })
   );
-  const sundayDate = new Date(2026, 11, 27, 10, 0, 0);
-  const upcoming = getUpcomingDayGroups(dayGroups, 2, sundayDate);
+  const sundayMorningUtc = new Date('2026-12-27T06:00:00.000Z');
+  const upcoming = getUpcomingDayGroups(dayGroups, 2, sundayMorningUtc);
   assert.deepEqual(
     upcoming.map((g) => g.key),
     ['sun', 'mon']
   );
   assert.equal(upcoming[0]?.isToday, true);
   assert.equal(upcoming[1]?.isTomorrow, true);
+});
+
+test('Rostov-on-Don timezone excludes past classes today and resolves nearest instructor class accurately', () => {
+  // 2026-12-24 is Thursday. 16:00Z = 19:00 Rostov-on-Don (Europe/Moscow, UTC+3).
+  const thu1900Rostov = new Date('2026-12-24T16:00:00.000Z');
+  const dt = getRostovDateTime(thu1900Rostov);
+  assert.equal(dt.dayKey, 'thu');
+  assert.equal(dt.minutesOfDay, 19 * 60);
+  assert.equal(getTomorrowDayKey(thu1900Rostov), 'fri');
+
+  // Across midnight UTC: 2026-12-24T22:15:00Z = Friday 01:15 Rostov-on-Don
+  const fri0115Rostov = new Date('2026-12-24T22:15:00.000Z');
+  assert.equal(getRostovDateTime(fri0115Rostov).dayKey, 'fri');
+  assert.equal(getRostovDateTime(fri0115Rostov).minutesOfDay, 75);
+
+  // On Thursday 19:00 Rostov, pass classes on Thu are: 18:30 Vladimir (PASSED) and 20:00 Elena (UPCOMING)
+  const passSlots = WEEKLY_SCHEDULE.filter((s) => s.pass);
+  const remainingThu = filterUpcomingSlotsForToday(passSlots, thu1900Rostov);
+  assert.equal(remainingThu.length, 1);
+  assert.equal(remainingThu[0]?.instructorId, 'elena-medvedeva');
+  assert.equal(remainingThu[0]?.timeRange, '20:00–21:00');
+
+  // Nearest upcoming class for Elena at Thu 19:00 Rostov -> Today 20:00–21:00
+  const nextElena = getNextUpcomingSlotForInstructor(WEEKLY_SCHEDULE, 'elena-medvedeva', thu1900Rostov);
+  assert.ok(nextElena);
+  assert.equal(nextElena.timingLabel, 'Сегодня');
+  assert.equal(nextElena.slot.timeRange, '20:00–21:00');
+
+  // Nearest upcoming class for Vladimir at Thu 19:00 Rostov (18:30 already passed!) -> Saturday 18:30
+  const nextVladimir = getNextUpcomingSlotForInstructor(WEEKLY_SCHEDULE, 'vladimir-dogadaylo', thu1900Rostov);
+  assert.ok(nextVladimir);
+  assert.equal(nextVladimir.timingLabel, 'Суббота');
+  assert.equal(nextVladimir.slot.dayKey, 'sat');
 });
 
 test('buildTrafficSource never falsely attributes default master on direct visit', () => {
@@ -470,3 +512,69 @@ test('demandSurvey supports Unsure option, 15s timeout, friendly non-technical e
     assert.ok(!failed.message.includes('HTTP'));
   }
 });
+
+test('P0 survey idempotency: unchanged retry keeps responseId, edited answers rotate responseId', () => {
+  const draftA = {
+    ...EMPTY_DEMAND_SURVEY_DRAFT,
+    practices: ['yoga-nidra', 'hatha-beginner'],
+    comment: 'Вечером после работы',
+  };
+  // Same options in different order + extra whitespace -> identical fingerprint
+  const draftASame = {
+    ...EMPTY_DEMAND_SURVEY_DRAFT,
+    practices: ['hatha-beginner', 'yoga-nidra'],
+    comment: '  Вечером после работы  ',
+  };
+  const draftEdited = {
+    ...draftA,
+    comment: 'Вечером после работы и в субботу утром',
+  };
+
+  const fpA = computeDemandSurveyDraftFingerprint(draftA);
+  const fpASame = computeDemandSurveyDraftFingerprint(draftASame);
+  const fpEdited = computeDemandSurveyDraftFingerprint(draftEdited);
+
+  assert.equal(fpA, fpASame);
+  assert.notEqual(fpA, fpEdited);
+
+  // First submission: uses initial responseId without rotating
+  const first = resolveSurveyResponseIdForSubmission({
+    currentResponseId: 'mst-initial-001',
+    lastSubmittedFingerprint: null,
+    nextDraftFingerprint: fpA,
+    generateId: () => 'mst-rotated-999',
+  });
+  assert.equal(first.responseId, 'mst-initial-001');
+  assert.equal(first.rotated, false);
+
+  // Retry with unchanged answers: preserves exact responseId so zero duplicates are created
+  const retryUnchanged = resolveSurveyResponseIdForSubmission({
+    currentResponseId: first.responseId,
+    lastSubmittedFingerprint: fpA,
+    nextDraftFingerprint: fpASame,
+    generateId: () => 'mst-rotated-999',
+  });
+  assert.equal(retryUnchanged.responseId, 'mst-initial-001');
+  assert.equal(retryUnchanged.rotated, false);
+
+  // Resubmit after editing ANY answer: MUST rotate to brand-new responseId so GAS never falsely confirms old data
+  const afterEdit = resolveSurveyResponseIdForSubmission({
+    currentResponseId: first.responseId,
+    lastSubmittedFingerprint: fpA,
+    nextDraftFingerprint: fpEdited,
+    generateId: () => 'mst-rotated-002',
+  });
+  assert.equal(afterEdit.responseId, 'mst-rotated-002');
+  assert.equal(afterEdit.rotated, true);
+
+  // Retrying the newly edited answers again keeps the new responseId (idempotent again)
+  const retryEdited = resolveSurveyResponseIdForSubmission({
+    currentResponseId: afterEdit.responseId,
+    lastSubmittedFingerprint: fpEdited,
+    nextDraftFingerprint: fpEdited,
+    generateId: () => 'mst-rotated-003',
+  });
+  assert.equal(retryEdited.responseId, 'mst-rotated-002');
+  assert.equal(retryEdited.rotated, false);
+});
+

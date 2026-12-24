@@ -24,6 +24,7 @@ import { BookingDrawer } from './components/BookingDrawer';
 import { CustomCursor } from './components/CustomCursor';
 import { DemandSurveySection } from './components/DemandSurveySection';
 import { InstructorsShowcase } from './components/InstructorsShowcase';
+import { MobileStickyCta } from './components/MobileStickyCta';
 import { PageIntro } from './components/PageIntro';
 import { PassesSection } from './components/PassesSection';
 import { ScheduleSection } from './components/ScheduleSection';
@@ -334,6 +335,7 @@ export default function App() {
           onSelectIndex={handleSelectInstructorIndex}
           isEvening={isEvening}
           onBookInstructor={handleBookInstructor}
+          onBookSlot={handleBookSlot}
           onShowInstructorSchedule={handleShowInstructorSchedule}
           onOpenConsult={handleOpenConsult}
         />
@@ -358,6 +360,12 @@ export default function App() {
       <div className="relative z-10">
         <StudioFooter />
       </div>
+
+      {/* Compact Mobile Sticky CTA (auto-hides in Hero, Survey, Footer, and when Drawer is open) */}
+      <MobileStickyCta
+        onOpenTrialPass={handleOpenTrialPass}
+        drawerOpen={drawerOpen}
+      />
 
       {/* Direct Telegram Sales Drawer (Zero Fake Submissions, Zero localStorage Leads) */}
       <BookingDrawer

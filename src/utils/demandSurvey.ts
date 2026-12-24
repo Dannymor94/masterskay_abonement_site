@@ -75,6 +75,51 @@ export function generateSurveyResponseId(now: Date = new Date()): string {
   return `mst-${ts}-${rand}`;
 }
 
+/**
+ * Deterministic fingerprint of all user-authored survey answers.
+ * Used to preserve the exact responseId across retries of unchanged answers
+ * while rotating responseId whenever the visitor edits any answer.
+ */
+export function computeDemandSurveyDraftFingerprint(draft: DemandSurveyDraft): string {
+  const normalizeList = (items: readonly string[]) =>
+    [...items]
+      .map((item) => item.trim())
+      .filter(Boolean)
+      .sort();
+
+  return JSON.stringify({
+    practices: normalizeList(draft.practices),
+    practicesCustom: draft.practicesCustom.trim(),
+    goals: normalizeList(draft.goals),
+    goalsCustom: draft.goalsCustom.trim(),
+    conditions: normalizeList(draft.conditions),
+    conditionsCustom: draft.conditionsCustom.trim(),
+    comment: draft.comment.trim(),
+  });
+}
+
+/**
+ * Resolves the responseId to use for a submission attempt:
+ * - Unchanged draft retry -> keeps currentResponseId (idempotent, zero duplicates).
+ * - Edited draft after a previous attempt -> generates a brand-new responseId so GAS
+ *   can never falsely confirm an earlier saved version as the newly edited submission.
+ */
+export function resolveSurveyResponseIdForSubmission(params: {
+  currentResponseId: string;
+  lastSubmittedFingerprint: string | null;
+  nextDraftFingerprint: string;
+  generateId?: () => string;
+}): { responseId: string; rotated: boolean } {
+  if (
+    params.lastSubmittedFingerprint !== null &&
+    params.lastSubmittedFingerprint !== params.nextDraftFingerprint
+  ) {
+    const createId = params.generateId ?? (() => generateSurveyResponseId());
+    return { responseId: createId(), rotated: true };
+  }
+  return { responseId: params.currentResponseId, rotated: false };
+}
+
 export function hasDemandSurveyAnswers(draft: DemandSurveyDraft): boolean {
   return (
     draft.practices.length > 0 ||

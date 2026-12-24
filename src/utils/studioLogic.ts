@@ -115,9 +115,128 @@ export const DAY_KEYS_ORDER: readonly DayKey[] = [
   'sun',
 ];
 
+export const STUDIO_TIMEZONE = 'Europe/Moscow';
+
+const WEEKDAY_SHORT_TO_KEY: Record<string, DayKey> = {
+  Mon: 'mon',
+  Tue: 'tue',
+  Wed: 'wed',
+  Thu: 'thu',
+  Fri: 'fri',
+  Sat: 'sat',
+  Sun: 'sun',
+};
+
+/**
+ * Returns the current day of week and minutes since midnight in Rostov-on-Don (Europe/Moscow, UTC+3).
+ */
+export function getRostovDateTime(date: Date = new Date()): {
+  dayKey: DayKey;
+  minutesOfDay: number;
+} {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: STUDIO_TIMEZONE,
+      weekday: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).formatToParts(date);
+
+    const weekday = parts.find((p) => p.type === 'weekday')?.value ?? '';
+    const hourRaw = Number(parts.find((p) => p.type === 'hour')?.value ?? '0');
+    const minuteRaw = Number(parts.find((p) => p.type === 'minute')?.value ?? '0');
+    const hour = Number.isFinite(hourRaw) ? hourRaw % 24 : 0;
+    const minute = Number.isFinite(minuteRaw) ? minuteRaw : 0;
+    const dayKey = WEEKDAY_SHORT_TO_KEY[weekday];
+
+    if (dayKey) {
+      return { dayKey, minutesOfDay: hour * 60 + minute };
+    }
+  } catch {
+    // Fallback to fixed UTC+3 calculation if Intl timeZone is unavailable
+  }
+
+  const utc3 = new Date(date.getTime() + 3 * 60 * 60 * 1000);
+  const jsDay = utc3.getUTCDay();
+  return {
+    dayKey: DAY_KEYS_ORDER[jsDay === 0 ? 6 : jsDay - 1] ?? 'mon',
+    minutesOfDay: utc3.getUTCHours() * 60 + utc3.getUTCMinutes(),
+  };
+}
+
 export function getDayKeyFromDate(date: Date = new Date()): DayKey {
-  const jsDay = date.getDay(); // 0 = Sun, 1 = Mon, ...
-  return DAY_KEYS_ORDER[jsDay === 0 ? 6 : jsDay - 1] ?? 'mon';
+  return getRostovDateTime(date).dayKey;
+}
+
+export function getTomorrowDayKey(date: Date = new Date()): DayKey {
+  const todayKey = getRostovDateTime(date).dayKey;
+  const idx = DAY_KEYS_ORDER.indexOf(todayKey);
+  return DAY_KEYS_ORDER[(idx + 1) % 7] ?? 'tue';
+}
+
+export function parseSlotStartMinutes(timeRange: string): number {
+  const match = timeRange.match(/(\d{1,2}):(\d{2})/);
+  if (!match) return 0;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  return (Number.isFinite(hours) ? hours : 0) * 60 + (Number.isFinite(minutes) ? minutes : 0);
+}
+
+/**
+ * Excludes classes whose start time has already passed today in Rostov-on-Don.
+ */
+export function filterUpcomingSlotsForToday(
+  slots: readonly ScheduleSlot[],
+  now: Date = new Date()
+): ScheduleSlot[] {
+  const { dayKey, minutesOfDay } = getRostovDateTime(now);
+  return slots
+    .filter(
+      (slot) => slot.dayKey === dayKey && parseSlotStartMinutes(slot.timeRange) > minutesOfDay
+    )
+    .sort((a, b) => parseSlotStartMinutes(a.timeRange) - parseSlotStartMinutes(b.timeRange));
+}
+
+export interface NextInstructorClass {
+  slot: ScheduleSlot;
+  dayOffset: number;
+  timingLabel: string;
+}
+
+/**
+ * Finds the nearest upcoming class for a given instructor in Rostov-on-Don time,
+ * excluding already-started classes today and wrapping cleanly across the week.
+ */
+export function getNextUpcomingSlotForInstructor(
+  allSlots: readonly ScheduleSlot[],
+  instructorId: string,
+  now: Date = new Date()
+): NextInstructorClass | null {
+  const passSlots = allSlots.filter((s) => s.instructorId === instructorId && s.pass);
+  const candidateSlots =
+    passSlots.length > 0 ? passSlots : allSlots.filter((s) => s.instructorId === instructorId);
+  if (candidateSlots.length === 0) return null;
+
+  const { dayKey: todayKey, minutesOfDay } = getRostovDateTime(now);
+  const todayIdx = DAY_KEYS_ORDER.indexOf(todayKey);
+
+  for (let offset = 0; offset <= 7; offset++) {
+    const key = DAY_KEYS_ORDER[(todayIdx + offset) % 7];
+    const daySlots = candidateSlots
+      .filter((s) => s.dayKey === key)
+      .filter((s) => (offset === 0 ? parseSlotStartMinutes(s.timeRange) > minutesOfDay : true))
+      .sort((a, b) => parseSlotStartMinutes(a.timeRange) - parseSlotStartMinutes(b.timeRange));
+
+    if (daySlots.length > 0) {
+      const slot = daySlots[0];
+      const timingLabel =
+        offset === 0 ? 'Сегодня' : offset === 1 ? 'Завтра' : slot.dayName;
+      return { slot, dayOffset: offset, timingLabel };
+    }
+  }
+
+  return null;
 }
 
 export interface DaySlotGroup {
@@ -129,8 +248,8 @@ export interface DaySlotGroup {
 }
 
 /**
- * Selects the nearest upcoming active schedule days starting from `now`,
- * preserving chronological upcoming order (today first, wrapping around week end).
+ * Selects the nearest upcoming active schedule days in Rostov-on-Don time,
+ * excluding already-past classes on today's schedule.
  */
 export function getUpcomingDayGroups(
   allGroups: readonly DaySlotGroup[],
@@ -138,7 +257,7 @@ export function getUpcomingDayGroups(
   now: Date = new Date()
 ): DaySlotGroup[] {
   if (allGroups.length === 0) return [];
-  const todayKey = getDayKeyFromDate(now);
+  const { dayKey: todayKey, minutesOfDay } = getRostovDateTime(now);
   const todayIdx = DAY_KEYS_ORDER.indexOf(todayKey);
   const tomorrowKey = DAY_KEYS_ORDER[(todayIdx + 1) % 7];
 
@@ -148,9 +267,17 @@ export function getUpcomingDayGroups(
   for (let offset = 0; offset < 7 && ordered.length < maxDays; offset++) {
     const key = DAY_KEYS_ORDER[(todayIdx + offset) % 7];
     const group = byKey.get(key);
-    if (group && group.slots.length > 0) {
+    if (!group || group.slots.length === 0) continue;
+
+    const relevantSlots =
+      offset === 0
+        ? group.slots.filter((s) => parseSlotStartMinutes(s.timeRange) > minutesOfDay)
+        : group.slots;
+
+    if (relevantSlots.length > 0) {
       ordered.push({
         ...group,
+        slots: relevantSlots,
         isToday: key === todayKey,
         isTomorrow: key === tomorrowKey,
       });
@@ -240,7 +367,7 @@ export function buildBookingTelegramMessage(
       `Здравствуйте! Хочу записаться на занятие к преподавателю ${target.instructor.name} (${target.instructor.specialtyLine}).`
     );
     lines.push(
-      `Подскажите, пожалуйста, ближайший свободный слот и условия входа (единый абонемент / разовое ${formatRub(PRICING.singleClass)}).`
+      `Подскажите, пожалуйста, ближайшее свободное занятие и условия входа (единый абонемент / разовое ${formatRub(PRICING.singleClass)}).`
     );
   } else if (target.kind === 'slot') {
     if (target.slot.pass) {

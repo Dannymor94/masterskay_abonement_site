@@ -17,6 +17,7 @@ import { DEMAND_SURVEY_QUESTIONS, STUDIO_INFO } from '../data/studioData';
 import {
   buildDemandSurveyRecord,
   buildDemandSurveyTelegramUrl,
+  computeDemandSurveyDraftFingerprint,
   DEMAND_SURVEY_MAX_COMMENT_LENGTH,
   DEMAND_SURVEY_UNSURE_OPTION_ID,
   DEMAND_SURVEY_UNSURE_OPTION_LABEL,
@@ -24,6 +25,7 @@ import {
   formatDemandSurveySummaryText,
   generateSurveyResponseId,
   getAnsweredQuestionsCount,
+  resolveSurveyResponseIdForSubmission,
   submitDemandSurveyToSheets,
   validateDemandSurveyDraft,
   type DemandSurveyDraft,
@@ -96,8 +98,9 @@ export function DemandSurveySection({
   const [validationNotice, setValidationNotice] = useState<string | null>(null);
   const [copiedSummary, setCopiedSummary] = useState(false);
 
-  // Unique responseId per survey attempt (idempotent across retries; reset only on "Пройти заново")
+  // Unique responseId per survey attempt: preserved on unchanged retries, rotated if visitor edits answers
   const draftResponseIdRef = useRef<string>(generateSurveyResponseId());
+  const lastSubmittedFingerprintRef = useRef<string | null>(null);
   const startedAtRef = useRef<number>(Date.now());
   const cardRef = useRef<HTMLDivElement>(null);
   const questionHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -172,11 +175,23 @@ export function DemandSurveySection({
   const performSubmit = async (existingRecord?: DemandSurveyRecord) => {
     if (isSubmitting) return;
 
-    // Freeze immutable payload & responseId BEFORE network request so retries never lose answers or generate duplicates
-    const frozenRecord =
-      existingRecord ??
-      buildDemandSurveyRecord(draft, {
-        responseId: draftResponseIdRef.current,
+    let frozenRecord: DemandSurveyRecord;
+    if (existingRecord) {
+      // Exact unchanged retry: reuse the frozen payload and responseId so zero duplicates are created
+      frozenRecord = existingRecord;
+    } else {
+      // P0 Idempotency: keep responseId if answers are unchanged, rotate if visitor edited any answer
+      const nextFingerprint = computeDemandSurveyDraftFingerprint(draft);
+      const { responseId } = resolveSurveyResponseIdForSubmission({
+        currentResponseId: draftResponseIdRef.current,
+        lastSubmittedFingerprint: lastSubmittedFingerprintRef.current,
+        nextDraftFingerprint: nextFingerprint,
+      });
+      draftResponseIdRef.current = responseId;
+      lastSubmittedFingerprintRef.current = nextFingerprint;
+
+      frozenRecord = buildDemandSurveyRecord(draft, {
+        responseId,
         selectedMaster: selectedMasterId,
         search:
           landingSearch ??
@@ -190,6 +205,7 @@ export function DemandSurveySection({
         referrer: typeof document !== 'undefined' ? document.referrer : '',
         elapsedMs: Date.now() - startedAtRef.current,
       });
+    }
 
     setValidationNotice(null);
     setSubmittedRecord(frozenRecord);
@@ -235,6 +251,7 @@ export function DemandSurveySection({
     setValidationNotice(null);
     setCopiedSummary(false);
     draftResponseIdRef.current = generateSurveyResponseId();
+    lastSubmittedFingerprintRef.current = null;
     startedAtRef.current = Date.now();
   };
 
@@ -252,7 +269,7 @@ export function DemandSurveySection({
       id="survey"
       aria-labelledby="survey-heading"
       data-testid="demand-survey-section"
-      className="scroll-mt-28 border-b border-[var(--border-hairline)] py-9 sm:py-12 md:scroll-mt-24 lg:py-14"
+      className="scroll-mt-28 border-b border-[var(--border-hairline)] py-7 sm:py-10 md:scroll-mt-24 lg:py-12"
     >
       <div className="mx-auto max-w-[1320px] px-5 sm:px-8 lg:px-12">
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12 lg:gap-10">
@@ -382,11 +399,12 @@ export function DemandSurveySection({
                         </span>
                       </div>
 
-                      {/* Compact Multi-select options + «Пока не знаю» */}
+                      {/* Compact 2-column Multi-select options + «Пока не знаю» */}
                       <div
                         role="group"
                         aria-label={currentQuestion.title}
-                        className="mt-3.5 flex flex-wrap gap-1.5 sm:gap-2"
+                        data-testid="survey-options-grid"
+                        className="mt-3 grid grid-cols-1 gap-1.5 min-[360px]:grid-cols-2 sm:gap-2"
                       >
                         {currentQuestion.options.map((option) => {
                           const isChecked = selectedIds.includes(option.id);
@@ -398,7 +416,7 @@ export function DemandSurveySection({
                               aria-pressed={isChecked}
                               onClick={() => toggleOption(option.id)}
                               data-testid={`survey-option-${option.id}`}
-                              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full border px-3 py-1.5 text-left text-xs leading-snug transition-colors disabled:pointer-events-none disabled:opacity-55 sm:px-3.5 sm:text-[13px] ${
+                              className={`flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 py-2 text-left text-xs leading-snug transition-colors disabled:pointer-events-none disabled:opacity-55 sm:px-3.5 sm:text-[13px] ${
                                 isChecked
                                   ? 'border-[var(--accent-terracotta)] bg-[var(--accent-terracotta)] text-[#FFFFFF] dark:border-[var(--accent-amber)] dark:bg-[var(--accent-amber)] dark:text-[#14100d]'
                                   : 'border-[var(--border-hairline-strong)] bg-[var(--bg-primary)]/75 text-[var(--text-secondary)] hover:border-[var(--accent-terracotta)] hover:text-[var(--text-primary)]'
@@ -419,7 +437,11 @@ export function DemandSurveySection({
                           aria-pressed={isUnsureSelected}
                           onClick={() => toggleOption(DEMAND_SURVEY_UNSURE_OPTION_ID)}
                           data-testid="survey-option-unsure"
-                          className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-dashed px-3 py-1.5 text-left text-xs leading-snug transition-colors disabled:pointer-events-none disabled:opacity-55 sm:px-3.5 sm:text-[13px] ${
+                          className={`flex min-h-[38px] items-center gap-1.5 rounded-xl border border-dashed px-3 py-2 text-left text-xs leading-snug transition-colors disabled:pointer-events-none disabled:opacity-55 sm:px-3.5 sm:text-[13px] ${
+                            currentQuestion.options.length % 2 === 0
+                              ? 'min-[360px]:col-span-2 min-[360px]:justify-center'
+                              : ''
+                          } ${
                             isUnsureSelected
                               ? 'border-[var(--surface-inverted)] bg-[var(--surface-inverted)] text-[var(--ink-inverted)]'
                               : 'border-[var(--border-hairline-strong)] bg-transparent text-[var(--text-muted)] hover:border-[var(--text-primary)] hover:text-[var(--text-primary)]'
