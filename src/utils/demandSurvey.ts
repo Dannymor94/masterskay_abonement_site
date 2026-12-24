@@ -217,9 +217,13 @@ export function buildDemandSurveyTelegramUrl(record: DemandSurveyRecord): string
   );
 }
 
+export const DEFAULT_DEMAND_SURVEY_SCRIPT_URL =
+  'https://script.google.com/macros/s/AKfycbwgfHIe6aZ3doM1qOyxZ0VGkL1AIOJJueuvpplWZlFGYZQPuuEHGrTHLrANgnRdhP3b/exec';
+
 export function getDemandSurveyEndpointUrl(): string {
   const raw = import.meta.env?.VITE_DEMAND_SURVEY_SCRIPT_URL;
-  return typeof raw === 'string' ? raw.trim() : '';
+  const fromEnv = typeof raw === 'string' ? raw.trim() : '';
+  return fromEnv || DEFAULT_DEMAND_SURVEY_SCRIPT_URL;
 }
 
 interface GasJsonResponse {

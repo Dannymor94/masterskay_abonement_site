@@ -27,6 +27,7 @@ import {
   selectInstructorFilter,
 } from './studioLogic';
 import {
+  DEFAULT_DEMAND_SURVEY_SCRIPT_URL,
   DEMAND_SURVEY_VERSION,
   EMPTY_DEMAND_SURVEY_DRAFT,
   buildDemandSurveyRecord,
@@ -34,6 +35,7 @@ import {
   buildTrafficSource,
   formatDemandSurveySummaryText,
   getAnsweredQuestionsCount,
+  getDemandSurveyEndpointUrl,
   hasDemandSurveyAnswers,
   submitDemandSurveyToSheets,
   validateDemandSurveyDraft,
@@ -237,6 +239,8 @@ test('demandSurvey maps exact 8 columns, enforces anti-spam, and confirms save o
   assert.ok(tgUrl.startsWith('https://t.me/masterskayayogi?text='));
 
   const execUrl = 'https://script.google.com/macros/s/demo/exec';
+  assert.equal(getDemandSurveyEndpointUrl(), DEFAULT_DEMAND_SURVEY_SCRIPT_URL);
+  assert.ok(DEFAULT_DEMAND_SURVEY_SCRIPT_URL.endsWith('/exec'));
 
   // 1. Unconfigured endpoint must return honest unconfigured status (never saved!)
   const unconfigured = await submitDemandSurveyToSheets(record, '');

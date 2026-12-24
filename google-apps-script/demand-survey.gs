@@ -8,8 +8,13 @@
  * - Работает исключительно с листом «Исследование спроса» в таблице CRM:
  *   ID таблицы: 1cjygLqqAtKQ3E0MEZc-JW0NB8U814qu-OB1z6bDLNJg
  * - Сама Google Таблица остаётся приватной (публичный доступ не открывается).
- * - Перед каждой записью проверяет точное соответствие заголовков листа.
- * - Сохраняет «Дата и время» как нативное значение Date для аналитики Google Sheets.
+ * - При создании листа (если его ещё нет) добавляет его в конец книги,
+ *   чтобы не сдвигать индексы существующих листов CRM.
+ * - Перед каждой записью проверяет точное соответствие всех 8 заголовков листа.
+ * - Сохраняет «Дата и время» как нативное значение Date в 24-часовом формате
+ *   dd.MM.yyyy HH:mm:ss для аналитики, фильтров и сводных таблиц Google Sheets.
+ * - Форматирует текстовые колонки как plain text (@) до записи, чтобы Google Sheets
+ *   не искажал ответы вроде «1-2 раза» и не исполнял формулы.
  * - Не блокирует одинаковые по содержанию ответы разных посетителей.
  * - Защищает от повторных отправок строго по уникальному responseId (идемпотентно:
  *   при повторе того же responseId возвращает { ok: true, saved: true, duplicate: true }
@@ -19,8 +24,8 @@
 
 const DEFAULT_SPREADSHEET_ID = '1cjygLqqAtKQ3E0MEZc-JW0NB8U814qu-OB1z6bDLNJg';
 const TARGET_SHEET_NAME = 'Исследование спроса';
-const TIMEZONE = 'Europe/Moscow';
-const DATE_DISPLAY_FORMAT = 'dd.mm.yyyy hh:mm:ss';
+const DEFAULT_TIMEZONE = 'Europe/Moscow';
+const DATE_DISPLAY_FORMAT = 'dd.MM.yyyy HH:mm:ss';
 
 const EXPECTED_HEADERS = [
   'ID ответа',
@@ -33,10 +38,23 @@ const EXPECTED_HEADERS = [
   'Версия опроса',
 ];
 
+const ROW_NUMBER_FORMATS = [
+  '@',                  // 1. ID ответа (текст)
+  DATE_DISPLAY_FORMAT,  // 2. Дата и время (нативная дата/время 24ч)
+  '@',                  // 3. Интересующие направления (текст)
+  '@',                  // 4. Потребности (текст)
+  '@',                  // 5. Условия посещения (текст)
+  '@',                  // 6. Свободный комментарий (текст)
+  '@',                  // 7. Источник перехода (текст)
+  '@',                  // 8. Версия опроса (текст)
+];
+
 const LIMITS = {
-  maxPayloadBytes: 8192,
+  maxPayloadChars: 8192,
   minElapsedMs: 2500,
   maxListItems: 20,
+  maxItemLength: 160,
+  maxCustomLength: 300,
   maxFieldLength: 800,
   maxCommentLength: 1000,
   maxSourceLength: 250,
@@ -52,22 +70,69 @@ function getSpreadsheetId_() {
 }
 
 /**
+ * Безопасная разовая проверка/подготовка листа из редактора Apps Script.
+ * Нажмите «Выполнить» для этой функции перед публикацией веб-приложения, чтобы:
+ * 1) выдать скрипту доступ к вашей таблице,
+ * 2) убедиться, что лист «Исследование спроса» и все 8 заголовков в порядке.
+ * Тестовые строки НЕ создаются, другие листы CRM НЕ затрагиваются.
+ */
+function setupDemandSurveySheet() {
+  const result = getValidatedTargetSheet_();
+  if (!result.ok) {
+    throw new Error(result.error);
+  }
+  const msg =
+    'Готово: лист «' +
+    TARGET_SHEET_NAME +
+    '» проверен, заголовки соответствуют 8 колонкам (часовой пояс таблицы: ' +
+    result.timezone +
+    ').';
+  Logger.log(msg);
+  return msg;
+}
+
+/**
  * Возвращает ТОЛЬКО целевой лист «Исследование спроса» и проверяет заголовки.
  * Другие листы таблицы не читаются и не изменяются.
  */
 function getValidatedTargetSheet_() {
   const spreadsheet = SpreadsheetApp.openById(getSpreadsheetId_());
+  const timezone = spreadsheet.getSpreadsheetTimeZone() || DEFAULT_TIMEZONE;
   let sheet = spreadsheet.getSheetByName(TARGET_SHEET_NAME);
 
   if (!sheet) {
-    sheet = spreadsheet.insertSheet(TARGET_SHEET_NAME);
+    // Добавляем новый лист строго в конец, чтобы не смещать индексы листов CRM
+    sheet = spreadsheet.insertSheet(TARGET_SHEET_NAME, spreadsheet.getNumSheets());
   }
 
   if (sheet.getLastRow() === 0) {
-    sheet.appendRow(EXPECTED_HEADERS);
+    if (sheet.getMaxColumns() < EXPECTED_HEADERS.length) {
+      sheet.insertColumnsAfter(
+        sheet.getMaxColumns(),
+        EXPECTED_HEADERS.length - sheet.getMaxColumns()
+      );
+    }
+    const headerRange = sheet.getRange(1, 1, 1, EXPECTED_HEADERS.length);
+    headerRange.setNumberFormat('@');
+    headerRange.setValues([EXPECTED_HEADERS]);
+    headerRange.setFontWeight('bold');
     sheet.setFrozenRows(1);
-    sheet.getRange(1, 1, 1, EXPECTED_HEADERS.length).setFontWeight('bold');
-    return { ok: true, sheet: sheet };
+    SpreadsheetApp.flush();
+    return { ok: true, sheet: sheet, timezone: timezone };
+  }
+
+  if (sheet.getMaxColumns() < EXPECTED_HEADERS.length) {
+    return {
+      ok: false,
+      error:
+        'В листе «' +
+        TARGET_SHEET_NAME +
+        '» недостаточно колонок (ожидается ' +
+        EXPECTED_HEADERS.length +
+        ', найдено ' +
+        sheet.getMaxColumns() +
+        ').',
+    };
   }
 
   const headerRow = sheet.getRange(1, 1, 1, EXPECTED_HEADERS.length).getValues()[0];
@@ -90,18 +155,30 @@ function getValidatedTargetSheet_() {
     }
   }
 
-  return { ok: true, sheet: sheet };
+  return { ok: true, sheet: sheet, timezone: timezone };
 }
 
 /**
- * Нейтрализация формул Google Sheets (защита от CSV/Formula Injection)
- * и ограничение длины текста.
+ * Очищает текстовый фрагмент: убирает управляющие символы, обрезает пробелы и длину.
  */
-function sanitizeCellText_(value, maxLength) {
-  let str = typeof value === 'string' ? value.replace(/\r\n/g, '\n').trim() : '';
+function cleanSegmentText_(value, maxLength) {
+  if (typeof value !== 'string') return '';
+  let str = value
+    .replace(/\r\n/g, '\n')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+    .trim();
   if (str.length > maxLength) {
     str = str.slice(0, maxLength);
   }
+  return str;
+}
+
+/**
+ * Нейтрализация формул Google Sheets (защита от Formula/CSV Injection)
+ * и ограничение длины текста итоговой ячейки.
+ */
+function sanitizeCellText_(value, maxLength) {
+  let str = cleanSegmentText_(value, maxLength);
   if (/^[=+\-@\t\r]/.test(str)) {
     str = "'" + str;
   }
@@ -110,17 +187,24 @@ function sanitizeCellText_(value, maxLength) {
 
 function normalizeListField_(items, customText, maxLength) {
   const parts = [];
+  const seen = {};
+
   if (Array.isArray(items)) {
     const sliced = items.slice(0, LIMITS.maxListItems);
     for (let i = 0; i < sliced.length; i++) {
-      const cleaned = sanitizeCellText_(String(sliced[i] || ''), 160);
-      if (cleaned) parts.push(cleaned);
+      const cleaned = cleanSegmentText_(sliced[i], LIMITS.maxItemLength);
+      if (cleaned && !seen[cleaned]) {
+        seen[cleaned] = true;
+        parts.push(cleaned);
+      }
     }
   }
-  const custom = sanitizeCellText_(customText || '', 300);
+
+  const custom = cleanSegmentText_(customText, LIMITS.maxCustomLength);
   if (custom) {
     parts.push('Свой вариант: ' + custom);
   }
+
   return sanitizeCellText_(parts.join('; '), maxLength);
 }
 
@@ -139,6 +223,34 @@ function findExistingRowByResponseId_(sheet, responseId) {
     }
   }
   return 0;
+}
+
+function readCachedDuplicate_(cache, key) {
+  const raw = cache.get(key);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object') {
+      return {
+        rowNumber: Number(parsed.rowNumber) || undefined,
+        recordedAt: typeof parsed.recordedAt === 'string' ? parsed.recordedAt : undefined,
+      };
+    }
+  } catch (_) {
+    const numericRow = Number(raw);
+    if (Number.isFinite(numericRow) && numericRow >= 2) {
+      return { rowNumber: numericRow, recordedAt: undefined };
+    }
+  }
+  return null;
+}
+
+function writeCachedDuplicate_(cache, key, rowNumber, recordedAt) {
+  cache.put(
+    key,
+    JSON.stringify({ rowNumber: rowNumber, recordedAt: recordedAt }),
+    LIMITS.responseIdCacheTtlSec
+  );
 }
 
 function checkGlobalRateLimit_(cache) {
@@ -172,13 +284,15 @@ function doGet() {
 
 function doPost(e) {
   const lock = LockService.getScriptLock();
+  let lockAcquired = false;
+
   try {
     const raw =
       e && e.postData && typeof e.postData.contents === 'string'
         ? e.postData.contents
         : '';
 
-    if (!raw || raw.length > LIMITS.maxPayloadBytes) {
+    if (!raw || raw.length > LIMITS.maxPayloadChars) {
       return jsonResponse_({
         ok: false,
         saved: false,
@@ -199,7 +313,7 @@ function doPost(e) {
       });
     }
 
-    if (!data || typeof data !== 'object') {
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
       return jsonResponse_({
         ok: false,
         saved: false,
@@ -209,7 +323,11 @@ function doPost(e) {
     }
 
     // 1. Антиспам: honeypot-поле должно оставаться пустым
-    if (typeof data.website === 'string' && data.website.trim().length > 0) {
+    if (
+      data.website !== undefined &&
+      data.website !== null &&
+      String(data.website).trim().length > 0
+    ) {
       return jsonResponse_({
         ok: false,
         saved: false,
@@ -247,8 +365,8 @@ function doPost(e) {
       LIMITS.maxFieldLength
     );
     const needsCell = normalizeListField_(
-      data.needs || data.goals,
-      data.needsCustom || data.goalsCustom,
+      data.needs !== undefined ? data.needs : data.goals,
+      data.needsCustom !== undefined ? data.needsCustom : data.goalsCustom,
       LIMITS.maxFieldLength
     );
     const conditionsCell = normalizeListField_(
@@ -270,19 +388,28 @@ function doPost(e) {
     }
 
     // 5. Атомарная проверка заголовков, идемпотентности по responseId и запись строки
-    lock.waitLock(10000);
+    lockAcquired = lock.tryLock(10000);
+    if (!lockAcquired) {
+      return jsonResponse_({
+        ok: false,
+        saved: false,
+        code: 'LOCK_TIMEOUT',
+        error: 'Таблица сейчас занята другой записью. Повторите отправку через пару секунд.',
+      });
+    }
 
     const cache = CacheService.getScriptCache();
     const idCacheKey = 'id:' + responseId;
-    const cachedRow = cache.get(idCacheKey);
+    const cachedDuplicate = readCachedDuplicate_(cache, idCacheKey);
 
-    if (cachedRow) {
+    if (cachedDuplicate) {
       return jsonResponse_({
         ok: true,
         saved: true,
         duplicate: true,
         responseId: responseId,
-        rowNumber: Number(cachedRow) || undefined,
+        recordedAt: cachedDuplicate.recordedAt,
+        rowNumber: cachedDuplicate.rowNumber,
         sheet: TARGET_SHEET_NAME,
       });
     }
@@ -307,14 +434,17 @@ function doPost(e) {
     }
 
     const sheet = sheetCheck.sheet;
+    const timezone = sheetCheck.timezone;
+
     const existingRow = findExistingRowByResponseId_(sheet, responseId);
     if (existingRow > 0) {
-      cache.put(idCacheKey, String(existingRow), LIMITS.responseIdCacheTtlSec);
       const existingDateVal = sheet.getRange(existingRow, 2).getValue();
       const existingRecordedAt =
         existingDateVal instanceof Date
-          ? Utilities.formatDate(existingDateVal, TIMEZONE, 'dd.MM.yyyy HH:mm:ss')
+          ? Utilities.formatDate(existingDateVal, timezone, DATE_DISPLAY_FORMAT)
           : undefined;
+
+      writeCachedDuplicate_(cache, idCacheKey, existingRow, existingRecordedAt);
 
       return jsonResponse_({
         ok: true,
@@ -329,7 +459,7 @@ function doPost(e) {
 
     // Нативное значение Date для аналитики, фильтров и сводных таблиц Google Sheets
     const now = new Date();
-    const recordedAt = Utilities.formatDate(now, TIMEZONE, 'dd.MM.yyyy HH:mm:ss');
+    const recordedAt = Utilities.formatDate(now, timezone, DATE_DISPLAY_FORMAT);
 
     const rowValues = [
       responseId,       // 1. ID ответа
@@ -342,12 +472,18 @@ function doPost(e) {
       versionCell,      // 8. Версия опроса
     ];
 
-    sheet.appendRow(rowValues);
-    const rowNumber = sheet.getLastRow();
-    sheet.getRange(rowNumber, 2).setNumberFormat(DATE_DISPLAY_FORMAT);
+    const targetRow = sheet.getLastRow() + 1;
+    if (targetRow > sheet.getMaxRows()) {
+      sheet.insertRowsAfter(sheet.getMaxRows(), 100);
+    }
+
+    // Сначала задаём форматы (plain text для текста + 24ч дата/время для колонки 2), затем пишем значения
+    const targetRange = sheet.getRange(targetRow, 1, 1, EXPECTED_HEADERS.length);
+    targetRange.setNumberFormats([ROW_NUMBER_FORMATS]);
+    targetRange.setValues([rowValues]);
     SpreadsheetApp.flush();
 
-    cache.put(idCacheKey, String(rowNumber), LIMITS.responseIdCacheTtlSec);
+    writeCachedDuplicate_(cache, idCacheKey, targetRow, recordedAt);
 
     return jsonResponse_({
       ok: true,
@@ -355,7 +491,7 @@ function doPost(e) {
       duplicate: false,
       responseId: responseId,
       recordedAt: recordedAt,
-      rowNumber: rowNumber,
+      rowNumber: targetRow,
       sheet: TARGET_SHEET_NAME,
     });
   } catch (_) {
@@ -366,10 +502,12 @@ function doPost(e) {
       error: 'Внутренняя ошибка при записи в лист «' + TARGET_SHEET_NAME + '».',
     });
   } finally {
-    try {
-      lock.releaseLock();
-    } catch (_) {
-      // ignore if lock was not acquired
+    if (lockAcquired) {
+      try {
+        lock.releaseLock();
+      } catch (_) {
+        // ignore release error
+      }
     }
   }
 }
